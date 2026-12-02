@@ -1,11 +1,25 @@
 import os
 
 menu=["1-new","2-information","3-edit","4-start","5-end"]
+
+name_l=[]
+age_l=[]
+l_age_l=[]
+u_age_l=[]
+city_l=[]
+ehraz_l=[]
+vip_l=[]
+photo_l=[]
+user_name_l=[]
+block_l=[]
+
 x=0
 while x!=5:
     for i in menu:
         print(i)
     x=int(input("enter add :"))
+
+    # 1 - new
     if x==1:
         name=input("enter name = ")
         age=int(input("enter age : "))
@@ -17,6 +31,36 @@ while x!=5:
         photo=int(input("enter photo  :"))
         user_name=name+str(age)
         block=input("enter your  block contact : ")
+
+        name_l.append(name)
+        age_l.append(age)
+        l_age_l.append(l_age)
+        u_age_l.append(u_age)
+        city_l.append(city)
+        ehraz_l.append(ehraz)
+        vip_l.append(vip)
+        photo_l.append(photo)
+        user_name_l.append(user_name)
+        block_l.append(block)
+
+        print(" saved ")
+
+        #  2- information
+    elif x==2:
+        user_name=input("ente r your user name  :  ")
+        result=-1
+        for j in range(user_name_l):
+            if user_name_l{j}==user_name:
+                    result=j
+        if result!=-1:
+            print(user_name_l{result},"   ",name_l{result},"    ",age_l{result},"       ",city_l{result})
+
+        else:
+            print(" not found ")
+    # 3 -
+
+
+
 
 
 print(" bye bye ")
