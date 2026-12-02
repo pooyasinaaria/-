@@ -19,6 +19,9 @@ while x!=5:
         print(i)
     x=int(input("enter add :"))
 
+
+
+
     # 1 - new
     if x==1:
         name=input("enter name = ")
@@ -43,57 +46,124 @@ while x!=5:
         user_name_l.append(user_name)
         block_l.append(block)
 
-        print(" saved ")
+        print(" saved . your user name is  ",user_name)
+
+
+
+
+
 
         #  2- information
     elif x==2:
         user_name=input("ente r your user name  :  ")
         result=-1
-        for j in range(user_name_l):
-            if user_name_l{j}==user_name:
+        for j in range(len(user_name_l)):
+            if user_name_l[j]==user_name:
                     result=j
         if result!=-1:
-            print(user_name_l{result},"   ",name_l{result},"    ",age_l{result},"       ",city_l{result})
+            print(user_name_l[result],"   ",name_l[result],"    ",age_l[result],"       ",city_l[result])
 
         else:
             print(" not found ")
-    # 3 -
+
+
+
+
+    # 3 - edit
+    elif x==3:
+        user_name=input("ente r your user name  :  ")
+        result=-1
+        for p in range(len(user_name_l)):
+            if user_name_l[p]==user_name:
+                result=p
+        if result!=-1:
+            name=input("enter name = ")
+            age=int(input("enter age : "))
+            l_age=int(input("enter l age : "))
+            u_age=int(input("enter  u age  :"))
+            city=input("enter  your city  :")
+            ehraz=bool(int(input("enter ehraz  0 or 1  :")))
+            vip=bool(int(input("enter vip   0 or  1  :")))
+            photo=int(input("enter photo  :"))
+            user_name=name+str(age)
+            block=input("enter your  block contact : ")
+            
+            name_l[p]=name
+            age_l[p]=age
+            l_age_l[p]=l_age
+            u_age_l[p]=u_age
+            city_l[p]=city
+            ehraz_l[p]=ehraz
+            vip_l[p]=vip
+            photo_l[p]=photo
+            user_name_l[p]=user_name
+            block_l[p]=block
+            
+            print(" saved ...your new user name is  ",user_name)
+
+        else:
+            print(" not found ")
+
+
+
+
+    #   4--- start
+    elif x==4:
+        x=input("enter user name 1 :")
+        y=input("enter user name 2 :")
+        result=-1
+        for p in range(len(user_name_l)):
+            if user_name_l[p]==x:
+                result=p
+        if result!=-1:
+            result1=-1
+            for z in range(len(user_name_l)):
+                if user_name_l[z]==y:
+                    result1=z
+            if result1!=-1:
+                if age_l[p]<18 or age_l[z]<18:
+                    print("kocholo")
+                elif not(ehraz_l[p]) or not(ehraz_l[z]):
+                    print("information naghes")
+                elif not(vip_l[p]) or not(vip_l[z]):
+                    print(" no  vip")
+                elif photo_l[p]<2 or photo_l[z]<2:
+                    print("photo ghdi")
+                elif u_age_l[p]<age_l[z] or age_l[z]<l_age_l[p] or age_l[p]>u_age_l[z] or age_l[p]<l_age_l[z]:
+                    print("sen mornazar nist")
+                elif user_name_l[p]==block_l[z] or user_name_l[z]==block_l[p]:
+                    print(" karbar masdod ")
+                elif city1!=city2:
+                    print(" dooori")
+                else:
+                    print("eshgh konid baray khodeton .....  LOVE  ")
+                        
 
 
 
 
 
-print(" bye bye ")
+
+
+
+
+            else:
+                print("not found ")
+
+
+        else:
+            print(" not found ")
 
 
 
 
 
 
-'''name1=input("enter name = ")
-age1=int(input("enter age : "))
-l_age1=int(input("enter l age : "))
-u_age1=int(input("enter  u age  :"))
-city1=input("enter  your city  :")
-masafat1=int(input("enter   masafat  :"))
-ehraz1=bool(int(input("enter ehraz  0 or 1  :")))
-vip1=bool(int(input("enter vip   0 or  1  :")))
-photo1=int(input("enter photo  :"))
-user_name1=name1+str(age1)
-block1=input("enter your  block contact : ")
 
-name2=input("enter name = ")
-age2=int(input("enter age : "))
-l_age2=int(input("enter l age : "))
-u_age2=int(input("enter  u age  :"))
-city2=input("enter  your city  :")
-masafat2=int(input("enter   masafat  :"))
-ehraz2=bool(int(input("enter ehraz  0 or 1  :")))
-vip2=bool(int(input("enter vip   0 or  1  :")))
-photo2=int(input("enter photo  :"))
-user_name2=name2+str(age2)
-block2=input("enter your block contact   :")
 
+
+           
+'''
 os.system("cls")
 
 if age1<18 or age2<18:
