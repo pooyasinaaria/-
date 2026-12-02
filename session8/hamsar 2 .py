@@ -45,6 +45,7 @@ while x!=5:
         photo_l.append(photo)
         user_name_l.append(user_name)
         block_l.append(block)
+        os.system("cls")
 
         print(" saved . your user name is  ",user_name)
 
@@ -61,9 +62,11 @@ while x!=5:
             if user_name_l[j]==user_name:
                     result=j
         if result!=-1:
+            os.system("cls")
             print(user_name_l[result],"   ",name_l[result],"    ",age_l[result],"       ",city_l[result])
 
         else:
+            os.system("cls")
             print(" not found ")
 
 
@@ -98,22 +101,24 @@ while x!=5:
             photo_l[p]=photo
             user_name_l[p]=user_name
             block_l[p]=block
-            
+            os.system("cls")
             print(" saved ...your new user name is  ",user_name)
+            
 
         else:
+            os.system("cls")
             print(" not found ")
 
 
 
 
-    #   4--- start
+        #   4--- start
     elif x==4:
-        x=input("enter user name 1 :")
+        o=input("enter user name 1 :")
         y=input("enter user name 2 :")
         result=-1
         for p in range(len(user_name_l)):
-            if user_name_l[p]==x:
+            if user_name_l[p]==o:
                 result=p
         if result!=-1:
             result1=-1
@@ -121,65 +126,46 @@ while x!=5:
                 if user_name_l[z]==y:
                     result1=z
             if result1!=-1:
-                if age_l[p]<18 or age_l[z]<18:
+                if age_l[result]<18 or age_l[result1]<18:
+                    os.system("cls")
                     print("kocholo")
-                elif not(ehraz_l[p]) or not(ehraz_l[z]):
+                elif not(ehraz_l[result]) or not(ehraz_l[result1]):
+                    os.system("cls")
                     print("information naghes")
-                elif not(vip_l[p]) or not(vip_l[z]):
+                elif not(vip_l[result]) or not(vip_l[result1]):
+                    os.system("cls")
                     print(" no  vip")
-                elif photo_l[p]<2 or photo_l[z]<2:
+                elif photo_l[result]<2 or photo_l[result1]<2:
+                    os.system("cls")
                     print("photo ghdi")
-                elif u_age_l[p]<age_l[z] or age_l[z]<l_age_l[p] or age_l[p]>u_age_l[z] or age_l[p]<l_age_l[z]:
+                elif u_age_l[result]<age_l[result1] or age_l[result1]<l_age_l[result] or age_l[result]>u_age_l[result1] or age_l[result]<l_age_l[result1]:
+                    os.system("cls")
                     print("sen mornazar nist")
-                elif user_name_l[p]==block_l[z] or user_name_l[z]==block_l[p]:
+                elif user_name_l[result]==block_l[result1] or user_name_l[result1]==block_l[result]:
+                    os.system("cls")
                     print(" karbar masdod ")
-                elif city1!=city2:
+                elif city_l[result]!=city_l[result1]:
+                    os.system("cls")
                     print(" dooori")
                 else:
+                    os.system("cls")
                     print("eshgh konid baray khodeton .....  LOVE  ")
-                        
-
-
-
-
-
-
-
-
 
             else:
+                os.system("cls")
                 print("not found ")
 
 
         else:
+            os.system("cls")
             print(" not found ")
 
 
 
 
+    # 5 --- exit
+    elif x==5:
+        pass
 
-
-
-
-
-           
-'''
 os.system("cls")
-
-if age1<18 or age2<18:
-    print("kocholo")
-elif not(ehraz1) or not(ehraz2):
-    print("information naghes")
-elif not(vip1) or not(vip2):
-    print(" no  vip")
-elif photo1<2 or photo2<2:
-    print("photo ghdi")
-elif u_age1<age2 or age2<l_age1 or age1>u_age2 or age1<l_age2:
-    print("sen mornazar nist")
-elif user_name1==block2 or user_name2==block1:
-    print(" karbar masdod ")
-elif city1!=city2:
-    print(" dooori")
-else:
-    print("eshgh konid baray khodeton .....  LOVE  ")
-'''
+print("bye bye ")
