@@ -10,7 +10,7 @@ z=-1
 while z!=6:
     for i in menu:
         print(i)
-    z=input(" chose :")
+    z=int(input(" chose :"))
 
 #select 1
 
