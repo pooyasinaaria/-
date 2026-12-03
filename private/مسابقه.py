@@ -1,5 +1,5 @@
 import os
-game_number=7
+game_number=0
 menu=["1 - sign up","2 - play","3 - game table","4 - search","5 - delete","6 - exit"]
 namel=[]
 agel=[]
@@ -16,25 +16,28 @@ while z!=6:
 
     if z==1:
         name=input("enter your name :")
-        age=input("enter your age  :")
+        age=int(input("enter your age  :"))
         win=int(input("enter your win  :"))
         los=int(input("enter your lose:  "))
         point=win*3
-        namel.append(name)
-        agel.append(age)
-        winl.append(win)
-        losl.append(los)
-        pointl.append(point)
-        os.system("cls")
-        print("your account is created  -  your point is  ",point)
+        if name not in namel:
+            namel.append(name)
+            agel.append(age)
+            winl.append(win)
+            losl.append(los)
+            pointl.append(point)
+            os.system("cls")
+            print("your account is created  -  your point is  ",point)
+        else:
+            print(" player tekrari")
 
 # select 2
 
     elif z==2:
         if len(namel)>=2:
-            name0=input("enter player 1 :")
+            name0=input("enter name player 1 :")
             name0a=-1
-            name2=input(" enter player 2 :")
+            name2=input(" enter name player 2 :")
             name2a=-1
             if name0 in namel and name2 in namel:
                 for i in range(len(namel)):
@@ -42,17 +45,18 @@ while z!=6:
                         name0a=i
                     elif namel[i]==name2:
                         name2a=i
-                s=agel[name2a]-age[name0a]
+                s=agel[name2a]-agel[name0a]
                 if 3>=s>=-3:
                     result=True
+                    player11=int(input("your number for play 1 :"))
+                    os.system("cls")
+                    player22=int(input("your number for play 2 :"))
+                    os.system("cls")
+                    game_number=int((player11+player22)/20)
                     while result:
-                        player11=int(input("your number for play :"))
+                        player1=int(input("enter your number player 1 :"))
                         os.system("cls")
-                        player22=int(input("your number for play :"))
-                        os.system("cls")
-                        player1=int(input("enter your number :"))
-                        os.system("cls")
-                        player2=int(input("enter your number :"))
+                        player2=int(input("enter your number player 2 :"))
                         os.system("cls")
                         print(" player 1 :",player1,"---","player 2 :",player2)
                         if player2==game_number:
@@ -68,7 +72,7 @@ while z!=6:
                             losl[name2a]=losl[name2a]+1
                             result=False
                     
-                    game_number=int((player11+player22)/20)
+                    
                 else:
                     os.system("cls")
                     print(" sharaet seni monaseb nist")
@@ -82,7 +86,7 @@ while z!=6:
 # select 3
     elif z==3:
         for t in range(len(pointl)):
-            for j in range(len(pointl)-t):
+            for j in range(len(pointl)-(t+1)):
                 if pointl[j]<pointl[j+1]:
                     m=pointl[j]
                     pointl[j]=pointl[j+1]
@@ -102,7 +106,7 @@ while z!=6:
         os.system("cls")
         print("name","  ","win","  ","los","  ","point")
         for i in range(len(namel)):
-            print(namel[i],"  ",winl[i],"  ",losl[i],"  ",pointl[i])
+            print(namel[i],"    ",winl[i],"    ",losl[i],"    ",pointl[i])
 
 # select 4:
 
