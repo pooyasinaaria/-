@@ -1,6 +1,6 @@
 import os
 menu=["1 - sign up","2 - sign in ","0 - exit"]
-menu1=["1 - import","2 - output","3 - inventory"," 0 - exit"]
+menu1=["1 - import","2 - output","3 - inventory","0 - exit"]
 usernamel=[]
 password_l=[]
 inventory_l=[]
@@ -43,7 +43,9 @@ while a!=0:
             print("welcom")
             a=-5
             while a!=0:
+
                 # select 1 in account
+
                 for i in menu1:
                     print(i)
                 a=int(input("enter your select :"))
@@ -56,6 +58,9 @@ while a!=0:
                     else:
                         os.system("cls")
                         print(" kholiii ? ")
+
+                # select 2 in account
+
                 elif a==2:
                     ou=int(input("enter your money  :"))
                     z=inventory_l[result1]-ou
@@ -66,8 +71,12 @@ while a!=0:
                     else:
                         os.system("cls")
                         print(" mojodi kafi  nist ")
-                elif a==0:
-                    pass
+
+                # select 3 in account
+
+                elif a==3:
+                    os.system("cls")
+                    print(" your  inventory is :",inventory_l[result1])
 
         else:
             os.system("cls")
