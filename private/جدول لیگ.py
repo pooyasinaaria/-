@@ -1,0 +1,103 @@
+menu=["1 - sabt team","2 - result","3 - tabel","4 - search","5 - exit"]
+a=0
+tteam=[]
+wwin=[]
+llose=[]
+ddraw=[]
+gzadeh=[]
+gkhorde=[]
+ggame=[]
+ppoint=[]
+while a!=5:
+    for i in menu:
+        print(i)
+    a=int(input("enter yor choice  :"))
+
+# enter 1:
+
+    if a==1:
+        team=input(" enter name :")
+        game=int(input("enter game  :"))
+        win=int(input("enter win  :"))
+        draw=int(input("enter   draw   :"))
+        golzadeh=int(input("enter gol zadeh  :"))
+        golkhorde=int(input(" enter gol khordeh  :"))
+        lose=game-win-lose
+        point=(win*3)+(draw*1)
+
+        tteam.append(team)
+        gzadeh.append(golzadeh)
+        gkhorde.append(golkhorde)
+        ggame.append(game)
+        wwin.append(win)
+        llose.append(lose)
+        ppoint.append(point)
+        ddraw.append(draw)
+
+# enter  2 :
+
+    elif a==2:
+        match1=input("enter team 1 :")
+        goal1=int(input(" goal ? :"))
+        match2=input("enter team 2  :")
+        goal2=int(input(" goal ?  :"))
+        result1=-1
+        result2=-1
+        for i in range(len(tteam)):
+            if tteam[i]==match1:
+                result1=i
+            elif tteam[i]==match2:
+                result2==i
+        if result1>-1 and result2>-1:
+            if goal1>goal2:
+                print(" winner  :" , match1)
+                wwin[result1]+=1
+                llose[result2]+=1
+                ggame[result1]+=1
+                ggame[result2]+=1
+                ppoint[result1]+=3
+                gzadeh[result1]+=goal1
+                gkhorde[result1]+=goal2
+                gzadeh[result2]+=goal2
+                gkhorde[result2]+=goal1
+            elif goal1<goal2:
+                print(" winner  :" , match2)
+                wwin[result2]+=1
+                llose[result1]+=1
+                ggame[result1]+=1
+                ggame[result2]+=1
+                ppoint[result2]+=3
+                gzadeh[result1]+=goal1
+                gkhorde[result1]+=goal2
+                gzadeh[result2]+=goal2
+                gkhorde[result2]+=goal1
+            else:
+                ddraw[result1]+=1
+                ddraw[result2]+=1
+                ggame[result1]+=1
+                ggame[result2]+=1
+                ppoint[result1]+=1
+                ppoint[result2]+=1
+                gzadeh[result1]+=goal1
+                gkhorde[result1]+=goal2
+                gzadeh[result2]+=goal2
+                gkhorde[result2]+=goal1
+                print(" draw  :")
+
+
+        else:
+            print(" team not found ")
+
+# enter 3 :
+    
+    elif a==3:
+        print("team",15*" ","win",15*" ","lose",15*" ","drawam",15*" ","game",15*" ","golza",15*" ","golkh",15*" ","point")
+        for i in range(len(ppoint)-1):
+            if ppoint[i]<ppoint[i+1]:
+                h=ppoint[i]
+                ppoint[i]=ppoint[i+1]
+                ppoint[i+1]=h
+                
+
+
+
