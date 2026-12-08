@@ -51,7 +51,7 @@ while a!=5:
             if tteam[i]==match1:
                 result1=i
             elif tteam[i]==match2:
-                result2==i
+                result2=i
         if result1>-1 and result2>-1:
             if goal1>goal2:
                 os.system("cls")
@@ -143,11 +143,11 @@ while a!=5:
         name=input("enter your team  :")
         result3=-1
         for j in range(len(tteam)):
-            if j==name:
+            if tteam[j]==name:
                 result3=j
         if result3>-1:
             os.system("cls")
-            print("team = ",tteam[j],"\n","win =",wwin[j],"\n","lose = ",llose[j],"\n","draw =",ddraw[j],"\n","game = ",ggame[j],"\n","gol zadeh =",gzadeh[j],"\n","gol khordeh = ",gkhorde[j],"\n","point =",ppoint[j])    
+            print("team = ",tteam[result3],"\n","win =",wwin[result3],"\n","lose = ",llose[result3],"\n","draw =",ddraw[result3],"\n","game = ",ggame[result3],"\n","gol zadeh =",gzadeh[result3],"\n","gol khordeh = ",gkhorde[result3],"\n","point =",ppoint[result3])    
         else:
             os.system("cls")
             print("team  not found")
