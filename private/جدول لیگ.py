@@ -9,6 +9,21 @@ gzadeh=[]
 gkhorde=[]
 ggame=[]
 ppoint=[]
+if os.path.exists("league.txt"):
+    f=open("league.txt","r",encoding="utf-8")
+    for line in f:
+        line=line.strip()
+        if line!="":
+            p=line.split(",")
+            tteam.append(p[0])
+            wwin.append(int(p[1]))
+            llose.append(int(p[2]))
+            ddraw.append(int(p[3]))
+            ggame.append(int(p[4]))
+            gzadeh.append(int(p[5]))
+            gkhorde.append(int(p[6]))
+            ppoint.append(int(p[7]))
+    f.close()
 while a!=5:
     for i in menu:
         print(i)
@@ -164,6 +179,11 @@ while a!=5:
         else:
             os.system("cls")
             print("team  not found")
+
+f=open("league.txt","w",encoding="utf-8")
+for i in range(len(tteam)):
+    f.write(tteam[i]+","+str(wwin[i])+","+str(llose[i])+","+str(ddraw[i])+","+str(ggame[i])+","+str(gzadeh[i])+","+str(gkhorde[i])+","+str(ppoint[i])+"\n")
+f.close()
 
 os.system("cls")
 print(" good luck ")
