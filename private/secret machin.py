@@ -2,7 +2,9 @@ import os
 
 data=input("enter your data  :")
 secret=int(input("enter your secret number  :"))
-
+data_l=[]
+secret_l=[]
+a_l=[]
 
 
 alphabet=["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z"]
@@ -24,6 +26,9 @@ for i in data:
     if i==" " and r==0:
             a+=" "
 os.system("cls")
+a_l.append(a)
+data_l.append(data)
+secret_l.append(secret)
 print(" ramz =",a)
 n=-1
 while n!=0:
