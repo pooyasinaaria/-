@@ -18,25 +18,33 @@ while a!=5:
 
     if a==1:
         team=input(" enter name :")
-        game=int(input("enter game  :"))
-        win=int(input("enter win  :"))
-        draw=int(input("enter   draw   :"))
-        golzadeh=int(input("enter gol zadeh  :"))
-        golkhorde=int(input(" enter gol khordeh  :"))
-        lose=game-win-draw
-        point=(win*3)+(draw*1)
+        result4=False
+        for i in tteam:
+            if team==i:
+                result4=True
 
-        tteam.append(team)
-        gzadeh.append(golzadeh)
-        gkhorde.append(golkhorde)
-        ggame.append(game)
-        wwin.append(win)
-        llose.append(lose)
-        ppoint.append(point)
-        ddraw.append(draw)
-        os.system("cls")
+        if result4==False:
+                game=int(input("enter game  :"))
+                win=int(input("enter win  :"))
+                draw=int(input("enter   draw   :"))
+                golzadeh=int(input("enter gol zadeh  :"))
+                golkhorde=int(input(" enter gol khordeh  :"))
+                lose=game-win-draw
+                point=(win*3)+(draw*1)
 
-        print(" team sabt shod ")
+                tteam.append(team)
+                gzadeh.append(golzadeh)
+                gkhorde.append(golkhorde)
+                ggame.append(game)
+                wwin.append(win)
+                llose.append(lose)
+                ppoint.append(point)
+                ddraw.append(draw)
+                os.system("cls")
+                print(" team sabt shod ")
+        else:
+            os.system("cls")
+            print(" team  tekrari ")
 
 # enter  2 :
 
@@ -101,7 +109,7 @@ while a!=5:
     elif a==3:
         print("team",11*" ","win",12*" ","lose",11*" ","draw",11*" ","game",11*" ","golza",10*" ","golkh",10*" ","point")
         for j in range(len(ppoint)-1):
-            for i in range(len(ppoint)-1-j)
+            for i in range(len(ppoint)-1-j):
                 if ppoint[i]<ppoint[i+1]:
                     h=ppoint[i]
                     ppoint[i]=ppoint[i+1]
