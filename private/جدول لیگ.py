@@ -53,51 +53,54 @@ while a!=5:
         goal1=int(input(" goal ? :"))
         match2=input("enter team 2  :")
         goal2=int(input(" goal ?  :"))
-        result1=-1
-        result2=-1
-        for i in range(len(tteam)):
-            if tteam[i]==match1:
-                result1=i
-            elif tteam[i]==match2:
-                result2=i
-        if result1>-1 and result2>-1:
-            if goal1>goal2:
-                os.system("cls")
-                print(" winner  :" , match1)
-                wwin[result1]+=1
-                llose[result2]+=1
-                ggame[result1]+=1
-                ggame[result2]+=1
-                ppoint[result1]+=3
-                gzadeh[result1]+=goal1
-                gkhorde[result1]+=goal2
-                gzadeh[result2]+=goal2
-                gkhorde[result2]+=goal1
-            elif goal1<goal2:
-                os.system("cls")
-                print(" winner  :" , match2)
-                wwin[result2]+=1
-                llose[result1]+=1
-                ggame[result1]+=1
-                ggame[result2]+=1
-                ppoint[result2]+=3
-                gzadeh[result1]+=goal1
-                gkhorde[result1]+=goal2
-                gzadeh[result2]+=goal2
-                gkhorde[result2]+=goal1
-            else:
-                ddraw[result1]+=1
-                ddraw[result2]+=1
-                ggame[result1]+=1
-                ggame[result2]+=1
-                ppoint[result1]+=1
-                ppoint[result2]+=1
-                gzadeh[result1]+=goal1
-                gkhorde[result1]+=goal2
-                gzadeh[result2]+=goal2
-                gkhorde[result2]+=goal1
-                os.system("cls")
-                print(" draw  :")
+        if match2!=match1 and goal1>=0 and goal2>=0:
+            result1=-1
+            result2=-1
+            for i in range(len(tteam)):
+                if tteam[i]==match1:
+                    result1=i
+                elif tteam[i]==match2:
+                    result2=i
+            if result1>-1 and result2>-1:
+                if goal1>goal2:
+                    os.system("cls")
+                    print(" winner  :" , match1)
+                    wwin[result1]+=1
+                    llose[result2]+=1
+                    ggame[result1]+=1
+                    ggame[result2]+=1
+                    ppoint[result1]+=3
+                    gzadeh[result1]+=goal1
+                    gkhorde[result1]+=goal2
+                    gzadeh[result2]+=goal2
+                    gkhorde[result2]+=goal1
+                elif goal1<goal2:
+                    os.system("cls")
+                    print(" winner  :" , match2)
+                    wwin[result2]+=1
+                    llose[result1]+=1
+                    ggame[result1]+=1
+                    ggame[result2]+=1
+                    ppoint[result2]+=3
+                    gzadeh[result1]+=goal1
+                    gkhorde[result1]+=goal2
+                    gzadeh[result2]+=goal2
+                    gkhorde[result2]+=goal1
+                else:
+                    ddraw[result1]+=1
+                    ddraw[result2]+=1
+                    ggame[result1]+=1
+                    ggame[result2]+=1
+                    ppoint[result1]+=1
+                    ppoint[result2]+=1
+                    gzadeh[result1]+=goal1
+                    gkhorde[result1]+=goal2
+                    gzadeh[result2]+=goal2
+                    gkhorde[result2]+=goal1
+                    os.system("cls")
+                    print(" draw  :")
+        else:
+            print("wrong data ")
 
 
         else:
