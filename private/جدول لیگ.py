@@ -97,7 +97,43 @@ while a!=5:
                 h=ppoint[i]
                 ppoint[i]=ppoint[i+1]
                 ppoint[i+1]=h
-                
+
+                h=tteam[i]
+                tteam[i]=tteam[i+1]
+                tteam[i+1]=h
+
+                h=wwin[i]
+                wwin[i]=wwin[i+1]
+                wwin[i+1]=h
+
+                h=llose[i]
+                llose[i]=llose[i+1]
+                llose[i+1]=h
+
+                h=ddraw[i]
+                ddraw[i]=ddraw[i+1]
+                ddraw[i+1]=h
+
+                h=gzadeh[i]
+                gzadeh[i]=gzadeh[i+1]
+                gzadeh[i+1]=h
+
+                h=gkhorde[i]
+                gkhorde[i]=gkhorde[i+1]
+                gkhorde[i+1]=h
+
+                h=ggame[i]
+                ggame[i]=ggame[i+1]
+                ggame[i+1]=h
+
+        for j in range(len(tteam)):
+            print(tteam[j],((len(tteam[j])-4)-15)*" ","win",((len(tteam[j])-4)-15)*" ","lose",((len(tteam[j])-4)-15)*" ","drawam",((len(tteam[j])-4)-15)*" ","game",((len(tteam[j])-4)-15)*" ","golza",((len(tteam[j])-4)-15)*" ","golkh",((len(tteam[j])-4)-15)*" ","point")
+
+# enter 4 :
+    
+    elif a==4:
+        
+
 
 
 
