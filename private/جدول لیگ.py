@@ -127,12 +127,20 @@ while a!=5:
                 ggame[i+1]=h
 
         for j in range(len(tteam)):
-            print(tteam[j],((len(tteam[j])-4)-15)*" ","win",((len(tteam[j])-4)-15)*" ","lose",((len(tteam[j])-4)-15)*" ","drawam",((len(tteam[j])-4)-15)*" ","game",((len(tteam[j])-4)-15)*" ","golza",((len(tteam[j])-4)-15)*" ","golkh",((len(tteam[j])-4)-15)*" ","point")
+            print(tteam[j],((len(tteam[j])-4)-15)*" ",wwin[j],((len(tteam[j])-4)-15)*" ",llose[j],((len(tteam[j])-4)-15)*" ",ddraw[j],((len(tteam[j])-4)-15)*" ",ggame[j],((len(tteam[j])-4)-15)*" ",gzadeh[j],((len(tteam[j])-4)-15)*" ",gkhorde[j],((len(tteam[j])-4)-15)*" ",ppoint[j])
 
 # enter 4 :
     
     elif a==4:
-        
+        name=input("enter your team  :")
+        result3=-1
+        for j in range(len(tteam)):
+            if j==name:
+                result3=j
+        if result3>-1:
+            print("team = ",tteam[j],"\n","win =",wwin[j],"\n","lose = ",llose[j],"\n","draw =",ddraw[j],"\n","game = ",ggame[j],"\n","gol zadeh =",gzadeh[j],"\n","gol khordeh = ",gkhorde[j],"\n","point =",ppoint[j])    
+        else:
+            print("team  not found")
 
 
 
