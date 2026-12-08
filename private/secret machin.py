@@ -30,6 +30,7 @@ while n!=0:
      
     data2=int(input(" dar sorat niaz ba add ramz ra baz konid  :"))
 
+
     if data2==secret:
         print(" data  =",data)
         n=0
