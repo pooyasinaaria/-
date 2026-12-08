@@ -23,7 +23,7 @@ while a!=5:
         draw=int(input("enter   draw   :"))
         golzadeh=int(input("enter gol zadeh  :"))
         golkhorde=int(input(" enter gol khordeh  :"))
-        lose=game-win-lose
+        lose=game-win-draw
         point=(win*3)+(draw*1)
 
         tteam.append(team)
