@@ -99,7 +99,7 @@ while a!=5:
 # enter 3 :
     
     elif a==3:
-        print("team",15*" ","win",15*" ","lose",15*" ","drawam",15*" ","game",15*" ","golza",15*" ","golkh",15*" ","point")
+        print("team",11*" ","win",12*" ","lose",11*" ","draw",11*" ","game",11*" ","golza",10*" ","golkh",10*" ","point")
         for j in range(len(ppoint)-1):
             for i in range(len(ppoint)-1-j)
                 if ppoint[i]<ppoint[i+1]:
@@ -136,7 +136,7 @@ while a!=5:
                     ggame[i+1]=h
 
         for j in range(len(tteam)):
-            print(tteam[j],((len(tteam[j])-4)-15)*" ",wwin[j],((len(tteam[j])-4)-15)*" ",llose[j],((len(tteam[j])-4)-15)*" ",ddraw[j],((len(tteam[j])-4)-15)*" ",ggame[j],((len(tteam[j])-4)-15)*" ",gzadeh[j],((len(tteam[j])-4)-15)*" ",gkhorde[j],((len(tteam[j])-4)-15)*" ",ppoint[j])
+            print(tteam[j],(15-(len(tteam[j])))*" ",wwin[j],(15-(len(str(wwin[j]))))*" ",llose[j],(15-(len(str(llose[j]))))*" ",ddraw[j],(15-(len(str(ddraw[j]))))*" ",ggame[j],(15-(len(str(ggame[j]))))*" ",gzadeh[j],(15-(len(str(gzadeh[j]))))*" ",gkhorde[j],(15-(len(str(gkhorde[j]))))*" ",ppoint[j])
 
 # enter 4 :
     
