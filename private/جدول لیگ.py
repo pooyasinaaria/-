@@ -99,13 +99,14 @@ while a!=5:
                     gkhorde[result2]+=goal1
                     os.system("cls")
                     print(" draw  :")
+            else:
+                os.system("cls")
+                print(" team not found ")
         else:
             print("wrong data ")
 
 
-        else:
-            os.system("cls")
-            print(" team not found ")
+
 
 # enter 3 :
     
