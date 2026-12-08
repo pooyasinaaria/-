@@ -1,3 +1,4 @@
+import os
 menu=["1 - sabt team","2 - result","3 - tabel","4 - search","5 - exit"]
 a=0
 tteam=[]
@@ -33,6 +34,9 @@ while a!=5:
         llose.append(lose)
         ppoint.append(point)
         ddraw.append(draw)
+        os.system("cls")
+
+        print(" team sabt shod ")
 
 # enter  2 :
 
@@ -50,6 +54,7 @@ while a!=5:
                 result2==i
         if result1>-1 and result2>-1:
             if goal1>goal2:
+                os.system("cls")
                 print(" winner  :" , match1)
                 wwin[result1]+=1
                 llose[result2]+=1
@@ -61,6 +66,7 @@ while a!=5:
                 gzadeh[result2]+=goal2
                 gkhorde[result2]+=goal1
             elif goal1<goal2:
+                os.system("cls")
                 print(" winner  :" , match2)
                 wwin[result2]+=1
                 llose[result1]+=1
@@ -82,10 +88,12 @@ while a!=5:
                 gkhorde[result1]+=goal2
                 gzadeh[result2]+=goal2
                 gkhorde[result2]+=goal1
+                os.system("cls")
                 print(" draw  :")
 
 
         else:
+            os.system("cls")
             print(" team not found ")
 
 # enter 3 :
@@ -138,9 +146,14 @@ while a!=5:
             if j==name:
                 result3=j
         if result3>-1:
+            os.system("cls")
             print("team = ",tteam[j],"\n","win =",wwin[j],"\n","lose = ",llose[j],"\n","draw =",ddraw[j],"\n","game = ",ggame[j],"\n","gol zadeh =",gzadeh[j],"\n","gol khordeh = ",gkhorde[j],"\n","point =",ppoint[j])    
         else:
+            os.system("cls")
             print("team  not found")
+
+os.system("cls")
+print(" good luck ")
 
 
 
