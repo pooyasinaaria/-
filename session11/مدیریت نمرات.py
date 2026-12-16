@@ -6,5 +6,27 @@ while x!=0:
     for i in list:
         print(i)
     x=int(input("enter your choice  :"))
+    if x==1:
+        number=float(input("enter your number  :"))
+        point.append(number)
+        
 
+    elif x==2:
+        number=float(input("enter your number for delet  :"))
+        if number in point:
+            point.remove(number)
+            print("delet shode")
+        else:
+            print ("not found")
+
+    avg=(sum(point)/len(point))
+    print("avg  is : ",avg)
+
+    print('max number is  :',max(point))
+    
+
+
+
+print('bye bye')
+        
 
