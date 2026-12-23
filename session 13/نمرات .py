@@ -7,11 +7,12 @@ for i in range(0,5):
     for j in range(0,6):
         number = int(input("enter number : "))
         numbers.append(number)
-        students.append(numbers)
+    students.append(numbers)
 
 print(students)
 input()
 os.system("cls")
+'''
 avg = []
 max = 0
 min = 20
@@ -35,4 +36,4 @@ if max < number :
     max_index = index
 
 print("max : ", max , "   |  student :  ", max_index)
-print("min : ", min , "   |  student :  ", min_index)
+print("min : ", min , "   |  student :  ", min_index)'''

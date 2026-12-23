@@ -19,110 +19,37 @@ def avj(lis):
     return av
 
 
+# max
+def mix():
+    for i in range(len(avg)-1):
+        for j in range(len(avg)-1-i):
+            if avg[j]<avg[j+1]:
+                p=avg[j]
+                avg[j]=avg[j+1]
+                avg[j+1]=p
 
-# def save
-def save():
-    sum_=0
-    count=0
-    point_list=[]
-    name=input('enter name of student  :')
-    student.append(name)
-    for i in range(len(book)):
-        p=float(input('enter point of '+book[i]+'  :'))
-        point_list.append(p)
-        sum_+=p
-        count+=1
-    point.append(point_list)
-    avg.append(avj(point_list))
-    return name
-
-    '''
-# def delete
-def delete():
-    for i in student:
-        print(i)
-    n=input('which one   ?')
-    os.system("cls")
-    if n not in student:
-        print(' not found ')
-    else:
-        for i in range(len(student)):
-            if student[i]==n:
-                student.pop(i)
-                avg.pop(i)
-                point.pop(i)
-                print('student deleted ')
-                break
-
-def edit():
-    for i in student:
-        print(i)
-    c=input('which one   ? ')
-    if c in student:
-        for i in range(len(student)):
-            if student[i]==c:
-                for j in point[i]:
-                    print(j)
-                v=int(input('whicj number   :'))
-                if v in point[i]:
-                    vv=int(input('edit number  is   :'))
-                    for j in range(len(point[i])):
-                        if point[i][j]==v:
-                            point[i][j]=vv
-                            avg[i]=avgg(sum(point[i]),len(point[i]))
-                            break
-                else:
-                    print('not found ')
-    else:
-        print('not found  ')
-
-#def  list
-def list():
-    print('name',15*" ",'avg')
-    for i in range(len(student)):
-        print(student[i],(19-len(student[i]))*" ",avg[i])
-        
+                p=point[j]
+                point[j]=point[j+1]
+                point[j+1]=p
 
 
+
+
+for j in range(0,4):
+    lst=[]
+    print('next student')
+    for i in range(0,3):
+        x=int(input('enter  number   :'))
+        lst.append(x)
+    point.append(lst)
+    avg.append(avj(point[j]))
+    os.system('cls')
     
 
 
-
-
-
-
-
-
-x=-1
-while x!=0:
-    for i in menu:
-        print(i)
-    x=int(input("enter choice  :"))
-    os.system('cls')
-
-#  save
-    if x==1:
-        name=save()
-        print(name," is add ")
-        input()
-
-# delete
-    elif x==2:
-        delete()
-        input()
-
-# edit
-    elif x==3:
-        edit()
-        input()
-
-# list
-    elif x==4:
-        list()
-        input()
-
-        
-        
-
-
-'''
+print('number list  is  :','\n',point,sep="")
+print('avg   is   :','\n',avg,sep="")
+mix()
+print('max avg  is :',avg[0],'/////////////','student   is   :',point[0] )
+print('min avg  is :',avg[3],'/////////////','student   is   :',point[3] )
+print()
