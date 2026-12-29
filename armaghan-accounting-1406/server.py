@@ -1,0 +1,113 @@
+"""Loopback-only service. No remote endpoints."""
+from storage import *
+from reports import view
+from archive import stage,preview,xlsx
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from urllib.parse import urlsplit,parse_qs
+from http.cookies import SimpleCookie
+import threading,webbrowser,sys
+ROOT=Path(__file__).resolve().parent
+DATA=Path(os.environ.get('APP_DATA',ROOT/'private')).resolve()
+DB=DATA/'office.sqlite'
+BACKUPS=DATA/'backups'
+sessions={};attempts=[];lock=threading.RLock()
+def metadata(d,user):
+    a=docs(d);b=Book(a,'1499/12/29')
+    _,sku,people=preview(d)
+    products={key(k):dict(name=k,code=v,unit='') for k,v in sku.items()}
+    products.update(b.items)
+    tasks=[dict(r) for r in d.execute("select * from workflow w where (actor=? and action='پیش‌نویس') or (?='manager' and action='درخواست' and not exists(select 1 from workflow j where j.ref=w.id and j.action in ('قبول','رد'))) order by seq desc",(user,role(d,user)))]
+    return dict(user=user,role=role(d,user),products=list(products.values()),people=sorted(set(people)|set(b.people.values())),
+        accounts=[[i,x['name']+' • '+x.get('owner','')] for i,x in b.accounts.items()],
+        projects=[[i,x['code']] for i,x in b.projects.items()],
+        lines=[[i,str(b.docs[x['doc']]['seq'])+' • '+b.items.get(x.get('item'),{}).get('name','خدمت')+' • '+fmtq(x['qty'])] for i,x in b.lineinfo.items()],
+        lots=[[i,b.items[l['item']]['name']+' • '+l['date']+' • '+fmtq(l['qty']-l['priced'])] for i,l in b.lots.items() if l['priced']<l['qty']],
+        dues=[[i,b.people.get(x['party'],'')+' • '+x['kind']+' • '+str(x['left'])+' • '+i[:7]] for i,x in b.dues.items() if x['left']>0],
+        flows=[[i,b.people.get(x['party'],'')+' • '+str(x['left'])] for i,x in b.flows.items() if x['left'] and x['valid']],
+        checks=[[i,x['no']+' • '+x['state']] for i,x in b.cheques.items() if x['state'] in ['در جریان','واگذار شده','ضمانت']],
+        contracts=[[i,b.people[x['party']]+' • '+x['start']+' • '+i[:6]] for i,x in b.contracts.items()],
+        holds=[[i,b.items[x['item']]['name']+' • '+b.people.get(x['party'],'')] for i,x in b.issues.items() if x['kind'] in ['امانی','در انتظار'] and x['parts']],tasks=tasks)
+def api(d,u,action,x):
+    if action=='meta':return metadata(d,u)
+    if action=='user':create_user(d,x['name'],x['password'],u);return 'کاربر ایجاد شد'
+    if action=='backup':manager(d,u);return backup(d,BACKUPS)
+    if action=='restore':
+        manager(d,u);i=x['id'];check(d.execute('select 1 from snapshots where id=?',(i,)).fetchone(),'نسخه یافت نشد')
+        restore_test(BACKUPS/(i+'.dpapi'),BACKUPS/('check-'+uid()+'.sqlite'));return 'نسخه جداگانه بازیابی و بررسی شد'
+    if action in ['draft','ask','accept','reject']:return workflow(d,u,action,x)
+    if action=='post':
+        if x['data']['kind']=='open':manager(d,u);backup(d,BACKUPS)
+        i=post(d,u,x['data'],x['request'])
+        return dict(id=i,no=d.execute('select seq from events where id=?',(i,)).fetchone()[0])
+    if action=='detail':
+        row=d.execute('select body,actor,stamp from events where id=?',(x['id'],)).fetchone()
+        check(row,'سند یافت نشد');return dict(row)
+    if action=='review':
+        y=prepare(x);y['seq']=d.execute('select coalesce(max(seq),0)+1 from events').fetchone()[0]
+        check(y['kind'] not in ['void','return'],'درخواست مدیریت لازم است')
+        b=Book(docs(d)+[y],'1499/12/29')
+        return dict(total=b.dues.get(y['id'],{}).get('total'),left=b.dues.get(y['id'],{}).get('left'))
+    if action in ['view','excel']:
+        r=view(d,u,x['section'],x['start'],x['end'],x.get('term',''))
+        if action=='excel':
+            t=r['tables'][int(x['index'])];return xlsx(t['head'],t['rows'])
+        return r
+    raise ValueError('عملیات نامعتبر')
+class Handler(BaseHTTPRequestHandler):
+    timeout=10
+    def log_message(self,*a):pass
+    def reply(self,x,status=200,mime='application/json',sid=None):
+        if not isinstance(x,bytes):x=encode(x).encode()
+        self.send_response(status)
+        self.send_header('Content-Type',mime+'; charset=utf-8')
+        self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; object-src 'none'")
+        if sid!=None:self.send_header('Set-Cookie','office='+sid+'; Path=/; HttpOnly; SameSite=Strict')
+        self.send_header('Content-Length',str(len(x)));self.end_headers();self.wfile.write(x)
+    def do_GET(self):
+        if self.headers.get('Host')!=self.server.local:return self.send_error(403)
+        name=urlsplit(self.path).path
+        if name not in ['/','/client.js','/office.css']:return self.send_error(404)
+        self.reply((ROOT/('index.html' if name=='/' else name[1:])).read_bytes(),mime={'/':'text/html','/client.js':'text/javascript','/office.css':'text/css'}[name])
+    def do_POST(self):
+        if self.headers.get('Host')!=self.server.local or self.headers.get('Origin')!='http://'+self.server.local or self.headers.get('Content-Type')!='application/json':return self.send_error(403)
+        try:
+            n=int(self.headers['Content-Length']);check(0<n<=1000000,'اندازه نامعتبر')
+            payload=json.loads(self.rfile.read(n));a=payload['action'];x=payload.get('data',{})
+            cookie=SimpleCookie(self.headers.get('Cookie',''));sid=cookie['office'].value if 'office' in cookie else ''
+            with lock,closing(open_db(DB)) as d:
+                current=sessions.get(sid);user=current[0] if current and current[1]>time.time() else None
+                if a=='init':return self.reply(dict(setup=not d.execute('select 1 from users').fetchone(),user=user))
+                if a in ['login','setup']:
+                    attempts[:]=[t for t in attempts if time.time()-t<60]
+                    check(len(attempts)<8,'یک دقیقه صبر کنید');attempts.append(time.time())
+                    if a=='setup':create_user(d,x['name'],x['password'])
+                    user=login(d,x['name'],x['password']);attempts.clear();sid=secrets.token_hex(32);sessions[sid]=(user,time.time()+3600)
+                    return self.reply(dict(user=user),sid=sid)
+                if a=='logout':sessions.pop(sid,None);return self.reply({},sid='')
+                if not user:return self.reply(dict(error='دوباره وارد شوید'),401)
+                sessions[sid]=(user,time.time()+3600)
+                if not list(BACKUPS.glob(datetime.now().strftime('%Y%m%d')+'-*.dpapi')):backup(d,BACKUPS)
+                result=api(d,user,a,x)
+                self.reply(result,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' if a=='excel' else 'application/json')
+        except ValueError as e:self.reply(dict(error=str(e)),400)
+        except sqlite3.IntegrityError:self.reply(dict(error='تکرار شناسه یا ارتباط نامعتبر'),400)
+        except (TypeError,KeyError,IndexError,InvalidOperation,AttributeError,OverflowError):self.reply(dict(error='مرجع یا فیلد اجباری معتبر نیست'),400)
+        except (OSError,sqlite3.Error):self.reply(dict(error='خطای فایل یا پایگاه؛ وضعیت نسخه پشتیبان و فضای دیسک را بررسی کنید'),500)
+def main():
+    DATA.mkdir(parents=True,exist_ok=True)
+    with closing(open_db(DB)) as d:
+        migrate(d)
+        if not list(BACKUPS.glob(datetime.now().strftime('%Y%m%d')+'-*.dpapi')):backup(d,BACKUPS)
+        if '--stage' in sys.argv:
+            i,n=stage(d,sys.argv[sys.argv.index('--stage')+1])
+            print('rows added',n,'sheets',d.execute('select count(distinct sheet) from archive where hash=?',(i,)).fetchone()[0])
+            backup(d,BACKUPS);return
+    with ThreadingHTTPServer(('127.0.0.1',0),Handler) as srv:
+        srv.local='127.0.0.1:'+str(srv.server_port)
+        url='http://'+srv.local
+        (DATA/'local.url.txt').write_text(url)
+        print(url,flush=True)
+        if '--quiet' not in sys.argv:threading.Thread(target=webbrowser.open,args=(url,),daemon=True).start()
+        srv.serve_forever()
+if __name__=='__main__':main()
