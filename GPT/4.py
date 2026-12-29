@@ -12,21 +12,17 @@ def find(a, code):
 
 
 def sell(p, s, c, q):
-    for i in range(len(p)):
-        if q>0:
-            if p[i]==c:
-                if s[i]>q:
-                    s[i]-=q
-                    z="ok"
-                    return z
-                else:
-                    z="insufficient_stock"
-                    return z
-        else:
-            z="invalid_qty"
-            return z
-    z="not_found"
-    return z
+    y=find(p, c)
+    if q<=0:
+        return "invalid_qty"
+    elif y<0:
+        return "not found"
+    elif s[y]>=q:
+        s[y]-=q
+        return "ok"
+    return "insufficient_stock"
+        
+    
 
 x=input("enter co de  :").upper()
 a=int(input('enter tedad'))
