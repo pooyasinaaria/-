@@ -14,4 +14,18 @@ def compare(a):
     return max,min,o
 
 
+def trend(a):
+    s,d,f=compare(a)
+    if s>d:
+        x="up"
+    elif s<d:
+        x="down"
+    else:
+        x="stable"
+    return x
+
+
+
 print(compare(sales))
+
+print(trend(sales))
