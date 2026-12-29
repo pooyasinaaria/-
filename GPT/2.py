@@ -5,9 +5,9 @@ def compare(a):
     min=0
     o=0
     for i in range(len(a)-1):
-        if sales[i]<sales[i+1]:
+        if a[i]<a[i+1]:
             max+=1
-        elif sales[i]>sales[i+1]:
+        elif a[i]>a[i+1]:
             min+=1
         else:
             o+=1
