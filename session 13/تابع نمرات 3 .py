@@ -27,7 +27,7 @@ def mix(a):
         if a[i]>mx:
             mx=a[i]
             mxi=i
-        elif a[i]<mn:
+        if a[i]<mn:
             mn=a[i]
             mni=i
     return mx,mn,mxi,mni
