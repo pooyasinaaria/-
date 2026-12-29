@@ -19,10 +19,10 @@ def avj(b):
 
 # def min v max :
 def mix(a):
-    mx=-1
-    mn=21
-    mxi=-1
-    mni=-1
+    mx=a[0]
+    mn=a[0]
+    mxi=0
+    mni=0
     for i in range(len(a)):
         if a[i]>mx:
             mx=a[i]
