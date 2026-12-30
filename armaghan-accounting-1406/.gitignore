@@ -29,3 +29,4 @@
 !/ui/capital.js
 !/ui/reporting.js
 !/ui/admin.js
+!/browser_acceptance.py

@@ -11,7 +11,7 @@ const sections={
  report:['گزارش‌ها','▥',['extra'],['projects','weekly','position','docs']],
  settings:['تنظیمات','⚙',[],['archive','docs']]
 }
-let parentSection='home',editingId='',dirty=false
+let parentSection='home',editingId='',editingVersion=null,dirty=false
 function navigation(k){
  if(sections[k]&&!sections[parentSection][3].includes(k))parentSection=k
  if(!sections[parentSection][3].includes(k)&&sections[k])parentSection=k
@@ -24,7 +24,7 @@ function navigation(k){
 }
 function impactHTML(r){
  const values=(labels,amounts)=>amounts?.length?'<div class="effects">'+amounts.map((v,i)=>'<div>'+labels[i]+'<strong>'+esc(fa(v))+'</strong></div>').join('')+'</div>':''
- return values(['فروش خالص','بهای کالا','مستقیم','از جمله کمیسیون','سود','حاشیه'],r.profit)+(r.impact?'<h3>تغییر در مانده‌ها • ریال</h3>':'')+values(['نقد','انبار آزاد','بدهی','طلب','مالیات فروش','مالیات خرید','سود'],r.impact)
+ return (r.changed||[]).map(([code,cost,next,profit,revised])=>'<p>'+esc(code)+' • بها '+fa(cost)+' ← '+fa(next)+' • سود '+fa(profit)+' ← '+fa(revised)+'</p>').join('')+values(['فروش خالص','بهای کالا','مستقیم','از جمله کمیسیون','سود','حاشیه'],r.profit)+(r.impact?'<h3>تغییر در مانده‌ها • ریال</h3>':'')+values(['نقد','انبار آزاد','بدهی','طلب','مالیات فروش','مالیات خرید','سود'],r.impact)
 }
 function chartHTML(){
  const rows=result.chart,top=Math.max(1,...rows.flatMap(r=>[Math.abs(r[2]),Math.abs(r[4]||0)]))
@@ -34,14 +34,14 @@ function dashboard(){
  $('#output').innerHTML='<div class=cards>'+result.cards.map(([s,v],j)=>'<button type=button class=card data-go="'+['report','report','cash','people','cash','inventory'][j]+'">'+esc(s)+'<strong>'+esc(fa(v))+'</strong>'+(j===1?esc(result.margin):'')+'</button>').join('')+'</div>'+chartHTML()+'<div class=duo>'+result.tables.map(grid).join('')+'</div>'+result.alerts.map(s=>'<p class=alert>'+esc(s)+'</p>').join('')
 }
 function config(){
- return panel('<h3>فرمول‌های مدیریت • ریال</h3><p>فروش، کالا، مستقیم، عمومی، دستی، مالی　 |　 + − × ÷ و درصد</p>'+row(sel('target','شاخص',[['net','سود خالص'],['project','سود پروژه'],['custom','شاخص جدید'],...Object.keys(meta.rules).filter(s=>s.startsWith('custom:')).map(s=>[s,s.slice(7)])],'net',false)+input('customTitle','عنوان شاخص جدید')+sel('sample','پروژه نمونه',meta.projects))+'<p>پروژه • فروش، کالا، مستقیم (شامل کمیسیون)، کمیسیون، وصول، مانده</p>'+input('expr','فرمول فعلی',meta.rules.net)+btn('پیش‌نمایش','preview')+btn('بازگشت به پایه','resetformula')+details('تاریخچه',meta.versions.map(v=>'<p>'+esc(v.join(' • '))+'</p>').join('')))+panel('<h3>مدیریت کاربران</h3><form class=row id=access>'+input('name','کاربر')+sel('op','عملیات',['غیرفعال','فعال','رمز',['manager','مدیر'],['staff','حسابدار']])+input('password','رمز تازه','','','type=password')+'<button>اعمال تغییر</button></form>')
+ return panel('<h3>فرمول‌های مدیریت • ریال و درصد</h3><p>حاشیه • سود / فروش × ۱۰۰　 |　 درصد هزینه • هزینه / فروش × ۱۰۰　 |　 متغیرهای شرکت • فروش، کالا، مستقیم، عمومی، دستی، مالی　 |　 + − × ÷ و درصد</p>'+row(sel('target','شاخص',[['net','سود خالص'],['project','سود پروژه'],['margin','حاشیه کل'],['projectMargin','حاشیه پروژه'],['expense','درصد هزینه'],['custom','شاخص ریالی جدید'],['percent','شاخص درصدی جدید'],...Object.keys(meta.rules).filter(s=>s.includes(':')).map(s=>[s,s.split(':')[1]])],'net',false)+input('customTitle','عنوان شاخص جدید')+sel('sample','پروژه نمونه',meta.projects))+'<p>پروژه • فروش، کالا، مستقیم (شامل کمیسیون)، کمیسیون، وصول، مانده</p>'+input('expr','فرمول فعلی',meta.rules.net)+btn('پیش‌نمایش','preview')+btn('بازگشت به پایه','resetformula')+details('تاریخچه',meta.versions.map(v=>'<p>'+esc(v.join(' • '))+'</p>').join('')))+panel('<h3>مدیریت کاربران</h3><form class=row id=access>'+input('name','کاربر')+sel('op','عملیات',['غیرفعال','فعال','رمز',['manager','مدیر'],['staff','حسابدار']])+input('password','رمز تازه','','','type=password')+'<button>اعمال تغییر</button></form>')
 }
 let previewRequest
 async function configure(x){
  if('preview'in x||'resetformula'in x){
  let target=$('[name=target]').value
- if(target==='custom')target='custom:'+$('[name=customTitle]').value.trim()
- let expr='preview'in x?$('[name=expr]').value:target==='project'?'فروش - کالا - مستقیم':meta.versions[0][1]
+ if(['custom','percent'].includes(target))target=target+':'+$('[name=customTitle]').value.trim()
+ let expr='preview'in x?$('[name=expr]').value:({project:'فروش - کالا - مستقیم',margin:'سود / فروش * 100',projectMargin:'سود / فروش * 100',expense:'هزینه / فروش * 100'})[target]|| (target.startsWith('percent:')?'عمومی / فروش * 100':meta.versions[0][1])
  previewRequest={expr,target,project:$('[name=sample]').value,version:meta.versions.at(-1)[0],...range}
  previewRequest.version=meta.versions.at(-1)[0]
  let pair=await api('formula',previewRequest)
@@ -55,7 +55,7 @@ async function configure(x){
 }
 function showEditor(k,v={},id=''){
  if(dirty&&!confirm('فرم ذخیره نشده است. ادامه می‌دهید؟'))return
- dirty=false;editingId=id;editor(k,v);$('#entry').scrollIntoView({block:'start'})
+ dirty=false;editingId=id;editingVersion=v.revision||null;editor(k,v);$('#entry').scrollIntoView({block:'start'})
 }
 async function openDocument(id){
  const v=JSON.parse((await api('detail',{id})).body)

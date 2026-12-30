@@ -59,9 +59,10 @@ def audit(d,user,action,ref,body):
 def docs(d,until='1499/12/30'):
     a=[dict(json.loads(r['body']),id=r['id'],actor=r['actor'],seq=r['seq']) for r in d.execute('select * from events order by seq')]
     void={x['ref'] for x in a if x['kind']=='void' and x['date']<=until}
-    return [x for x in a if x['kind']!='void' and x['id'] not in void and x['date']<=until]
+    revisions={r['ref']:dict(r['after'],revision=r['id'],revisionSeq=r['seq']) for r in a if r['kind']=='revision' and r['date']<=until}
+    return [revisions.get(x['id'],x) for x in a if x['kind'] not in ('void','revision') and x['id'] not in void and revisions.get(x['id'],x)['date']<=until]
 def prepare(data):
-    x=dict(data);x['date']=clean(x['date']);day(x['date'])
+    x={k:v for k,v in data.items() if k not in ('revision','revisionSeq','actor','_digest')};x['date']=clean(x['date']);day(x['date'])
     x['id']=uid()
     for k in ['expenses','lines','alloc']:
         x[k]=[dict(a,id=uid()) for a in x.get(k,[])]
@@ -76,7 +77,7 @@ def post(d,user,data,request):
         x=prepare(data);x['_digest']=digest;kind=x['kind']
         if kind=='buy':check(not any(l.get('project') for l in x['lines']),'هزینه مستقیم را در پروژه ثبت کنید')
         if kind in ['open','account']:manager(d,user)
-        check(kind not in ['void','return'],'برگشت نیازمند درخواست مدیر است')
+        check(kind not in ['void','return','revision','replace'],'برگشت نیازمند درخواست مدیر است')
         check(not x.get('approved'),'درخواست نامعتبر')
         return persist(d,user,x,request)
 def persist(d,user,x,request):
@@ -98,6 +99,37 @@ def persist(d,user,x,request):
             if j in book.issues:check(m['parts']==book.issues[j]['parts'],'ابتدا گردش وابسته را اصلاح کنید')
     d.execute('insert into outbox(id) values(?)',(i,))
     return i
+def correction(d,ref,data):
+    existing=docs(d)
+    old=next((r for r in existing if r['id']==ref),None)
+    check(old and data['kind']==old['kind'] and old['kind'] in ('buy','sale'),'مرجع اصلاح معتبر نیست')
+    y=prepare(data)
+    check(y['date'][:4]==old['date'][:4],'تغییر سال مالی نیازمند برگشت مستند است')
+    y.update(id=ref,seq=old['seq'],actor=old['actor'],revisionSeq=d.execute('select coalesce(max(seq),0)+1 from events').fetchone()[0])
+    for group in ('lines','expenses'):
+        valid={l['id'] for l in old.get(group,[])}
+        for src,l in zip(data.get(group,[]),y[group]):
+            if src.get('id'):
+                check(src['id'] in valid,'شناسه ردیف تکراری یا متعلق به سند دیگری است')
+                l['id']=src['id'];valid.remove(l['id'])
+    if y['kind']=='buy':
+        check(not any(l.get('project') for l in y['lines']),'هزینه مستقیم را در پروژه ثبت کنید')
+    elif not y.get('code'):y['code']=old['code']
+    if isinstance(old.get('cash'),dict) and isinstance(y.get('cash'),list) and len(y['cash'])==1:y['cash']=y['cash'][0]
+    end=max([y['date']]+[a['date'] for a in existing])
+    before=Book(existing,end)
+    try:
+        after=Book([y if a['id']==ref else a for a in existing],end)
+        full=Book([y if a['id']==ref else a for a in existing],'1499/12/29')
+    except KeyError:raise ValueError('ابتدا رسید، چک یا تخصیص وابسته را اصلاح کنید')
+    for k,issue in before.issues.items():
+        if issue['doc']==ref:continue
+        check(k in after.issues and after.issues[k]['parts']==issue['parts'],'مقدار مصرف‌شده یا ترتیب خروج وابسته تغییر می‌کند؛ ابتدا برگشت ثبت کنید')
+    for k,c in Book(existing,'1499/12/29').cheques.items():
+        if k.startswith(ref+'/'):
+            check(k in full.cheques and all(c.get(z)==full.cheques[k].get(z) for z in ('amount','no','due','issued','party','account','state','sign')),'ابتدا وضعیت چک وابسته را تعیین کنید')
+    check(not old.get('cash') or key(y.get('party'))==key(old.get('party')),'طرف وجه مرتبط نباید بدون برگشت عوض شود')
+    return y,before,after
 def workflow(d,user,action,x):
     role(d,user)
     with d:
@@ -108,7 +140,11 @@ def workflow(d,user,action,x):
             if x['kind']=='replace':
                 x=dict(x,before=next((a for a in docs(d) if a['id']==x['ref']),None))
                 check(x['before'] and x['before']['kind']==x['after']['kind'] and x['after']['kind'] in ['buy','sale'],'مرجع ویرایش نامعتبر')
-                check(x['after']['date']==x['date'] and x['date']>=x['before']['date'],'تاریخ اصلاح نامعتبر')
+                check(x['after']['date']==x['date'],'تاریخ اصلاح نامعتبر')
+                check(x.get('base',x['before'].get('revision'))==x['before'].get('revision'),'نسخه سند تغییر کرده است')
+                y,_,_=correction(d,x['ref'],x['after'])
+                x['after']=y
+                x['ledger']=y['revisionSeq']-1
             return audit(d,user,'درخواست',x.get('ref',''),x)
         manager(d,user);check(action in ['accept','reject'],'تصمیم نامعتبر')
         r=d.execute("select * from workflow where id=? and action='درخواست'",(x['id'],)).fetchone()
@@ -116,8 +152,23 @@ def workflow(d,user,action,x):
         body=json.loads(r['body']);result=None
         if action=='accept':
             if body['kind']=='replace':
-                persist(d,user,prepare(dict(kind='void',date=body['date'],ref=body['ref'],reason=body['reason'])),'reverse-'+x['id'])
-                body=body['after']
+                ref=body['ref']
+                current=next((v for v in docs(d) if v['id']==ref),None)
+                check(current and current==body['before'],'نسخه سند تغییر کرده است')
+                ledger=d.execute('select max(seq) from events').fetchone()[0]
+                check(x.get('ledger',body.get('ledger'))==ledger,'دفتر تغییر کرده است؛ پیش‌نمایش را دوباره باز کنید')
+                new=body['after']
+                if ledger!=body.get('ledger'):
+                    proposal=dict(new)
+                    for group in ('lines','expenses'):
+                        originals={l['id'] for l in current.get(group,[])}
+                        proposal[group]=[dict(l,id=l['id'] if l['id'] in originals else None) for l in new.get(group,[])]
+                    new,_,_=correction(d,ref,proposal)
+                if key(current.get('party'))!=key(new.get('party')) and new['date']==current['date'] and not any(part[0] in {l['id'] for l in current['lines']} for issue in Book(docs(d),'1499/12/29').issues.values() for part in issue['parts']):
+                    persist(d,user,prepare(dict(kind='void',date=body['date'],ref=ref,reason=body['reason'])),'reverse-'+x['id'])
+                    body=new
+                else:
+                    body=dict(kind='revision',date=new['date'],after=new,ref=ref,reason=body['reason'])
             result=persist(d,user,prepare(body),'decision-'+x['id'])
         return audit(d,user,'قبول' if result else 'رد',x['id'],dict(request=body,document=result,reason=x.get('reason')))
 def protect(data,reverse=False):

@@ -1,0 +1,100 @@
+"""Optional Playwright smoke test. All accounts and activity use a temporary data root."""
+import os,subprocess,tempfile,secrets
+from playwright.sync_api import sync_playwright
+with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+ s=subprocess.Popen([__import__('sys').executable,'server.py','--quiet'],env=dict(os.environ,APP_DATA=tmp),stdout=subprocess.PIPE)
+ try:
+    errors=[]
+    url=s.stdout.readline().decode().strip()
+    br=pw.chromium.launch(executable_path=os.environ.get('TEST_BROWSER'),headless=True)
+    p=br.new_page(viewport=dict(width=1366,height=768))
+    errors=[]
+    p.on('pageerror',lambda err:errors.append(str(err)))
+    p.set_default_timeout(3000)
+    p.goto(url)
+    def put(k,v):p.locator('[name='+k+']').first.fill(str(v))
+    def click(v):p.get_by_role('button',name=v,exact=True).first.click()
+    def nav(i):
+        p.locator('nav button').nth(i).click()
+        p.wait_for_selector('#caption:not(:empty)')
+    put('name','qa');put('password',secrets.token_hex(12))
+
+    click('ایجاد مدیر')
+    p.wait_for_selector('.card')
+    assert p.locator('nav button').count()==9
+    nav(1);p.locator('[data-create=buy]').click()
+    put('party','تست');p.select_option('[name=formal]','رسمی')
+    put('name','نمونه');put('qty',10);put('price',100)
+
+    p.locator('#editor button.primary').click()
+    p.locator('[data-commit]').click()
+    p.wait_for_selector('.ok')
+    nav(2);p.locator('[data-create=sale]').click()
+    put('party','buyer');put('name','نمونه');put('qty',2);put('price',200)
+    p.locator('#editor button.primary').click()
+    p.locator('[data-commit]').click()
+    p.wait_for_selector('.ok')
+    nav(3);p.locator('[data-focusitem]').click();p.locator('[data-close]').click()
+    nav(4);p.locator('[data-create=money]').click()
+    p.select_option('#mainFields [name=method]','چک')
+    assert p.locator('#mainFields [name=number]').is_visible()
+    p.select_option('#mainFields [name=method]','نقد')
+    assert not p.locator('#mainFields [name=number]').is_visible()
+    p.on('dialog',lambda d:d.accept('review') if d.type=='prompt' else d.accept())
+    put('party','تست')
+    put('amount',1000)
+    assert p.locator('[data-pick]').count()==1
+    p.locator('[data-pick]').click()
+    assert p.locator('#alloc input[name=amount]').input_value()=='1000'
+    nav(1)
+    p.locator('[data-doc]').first.click();p.locator('[data-editdoc]').click()
+    put('price',120)
+    p.locator('#editor button.primary').click()
+    p.locator('[data-commit]').click()
+    p.wait_for_selector('.ok')
+    nav(0)
+    p.locator('#body details summary').first.click()
+    p.locator('[data-accept]').first.click()
+    put('decisionReason','ok');p.locator('[data-approve]').click()
+    p.wait_for_selector('[data-accept]',state='detached')
+    assert '۱۶۰' in p.locator('.cards').inner_text()
+    nav(8);put('expr','فروش - کالا')
+    p.locator('[data-preview]').click()
+    p.locator('[data-activate]').click()
+    p.wait_for_selector('dialog',state='hidden')
+    p.select_option('[name=target]','margin');put('expr','سود / فروش * 80')
+    p.locator('[data-preview]').click()
+    p.locator('[data-activate]').click()
+    p.wait_for_selector('dialog',state='hidden')
+    nav(0);assert '32.00٪' in p.locator('.cards').inner_text()
+    nav(4);p.locator('[data-create=money]').click()
+    p.locator('[data-newaccount]').click()
+    p.locator('#inlineAccount [name=name]').fill('test bank')
+    put('owner','trial')
+    p.locator('#inlineAccount button').click()
+    p.wait_for_selector('dialog',state='hidden')
+    p.select_option('#mainFields [name=account]',index=1)
+    p.select_option('#mainFields [name=formal]','رسمی')
+    put('party','تست');put('amount',300)
+    p.select_option('#mainFields [name=method]','چک')
+    put('number','777');put('due','1406/12/20');put('bank','mock')
+    p.locator('[data-pick]').click()
+    p.locator('#editor button.primary').click()
+    p.locator('[data-commit]').click()
+    p.wait_for_selector('.ok')
+    p.locator('[data-pane=checks]').click()
+    p.locator('[data-showcheck]').click()
+    assert 'mock' in p.locator('dialog').inner_text()
+    p.locator('[data-close]').click()
+    for w,h in [(1366,768),(1920,1080)]:
+        p.set_viewport_size(dict(width=w,height=h))
+        for i in range(9):
+            nav(i)
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(i,w)
+
+            if i==7:p.pdf(path=os.path.join(tmp,'test.pdf'),landscape=True)
+    assert not errors,errors
+    print('UI OK')
+ except Exception:
+    print('errors',errors);raise
+ finally:s.terminate();s.wait()

@@ -221,3 +221,129 @@ class Acceptance(unittest.TestCase):
         self.add('money',account=self.a,action='پرداخت',party='vendor',amount=1000,alloc=[dict(target=i,amount=1000)])
         self.dt='1406/01/03'
         self.assertEqual(exposure(self.state())[:2],[0,100])
+    def rule(self,target,expr,**kw):
+        x=dict(start=self.dt,end=self.dt,target=target,expr=expr,version=formula.versions(self.d)[-1][0],**kw)
+        pair=api(self.d,'m','formula',x)
+        api(self.d,'m','formula',dict(x,activate=True,pair=pair))
+        return pair
+    def test_percentage(self):
+        self.purchase()
+        i=self.add('sale',party='c',lines=[self.item(5,200)])
+        self.assertEqual(self.rule('margin','سود / فروش × ۸۰'),['50.00٪','40.00٪'])
+        self.rule('projectMargin','سود / فروش * 60',project=i)
+        self.rule('percent:سهم','کالا / فروش * 100')
+        self.rule('expense','هزینه / فروش * 70')
+        for section in ('home','report','weekly','projects'):
+            x=api(self.d,'m','view',dict(start=self.dt,end=self.dt,section=section))
+            expected='30.00٪' if section=='projects' else '40.00٪'
+            self.assertEqual(x['chart'][0][-1],expected)
+            if section=='home':self.assertEqual(x['margin'],expected)
+            if section=='report':
+                self.assertIn(['سهم','50.00٪'],x['cards'])
+                self.assertIn(['درصد هزینه','35.00٪'],x['cards'])
+                self.assertEqual(x['tables'][-1]['rows'][2][1],expected)
+            if section=='projects':self.assertEqual(x['tables'][0]['rows'][0][9],expected)
+        self.assertEqual(view(self.d,'m','home',self.dt,self.dt,version=0)['margin'],'50.00٪')
+        self.assertEqual(self.rule('margin',formula.MARGIN)[1],'50.00٪')
+    def test_percent_reject(self):
+        self.assertRaises(ValueError,self.rule,'margin',formula.MARGIN)
+        self.assertRaises(ValueError,self.rule,'percent:سهم','فروش')
+        self.assertEqual(len(formula.versions(self.d)),1)
+    def edited(self,i,**changes):
+        doc=self.state().docs[i]
+        return dict(doc,lines=[dict(doc['lines'][0],**changes)])
+    def test_revise_used_fifo(self):
+        i=self.purchase()
+        s=self.add('sale',party='buyer',lines=[self.item(6,200)])
+        old=self.state()
+        self.dt='1406/01/10'
+        x=self.edited(i,price=120)
+        x['date']='1406/01/01'
+        r=api(self.d,'s','review',dict(replacement=i,after=x))
+        self.assertEqual(r['changed'][0][1:],[600,720,600,480])
+        self.dt=x['date']
+        self.decision(kind='replace',ref=i,after=x)
+        b=self.state()
+        self.assertEqual((project(b,s)[5],situation(b)[1][1],b.dues[i]['left']),(720,480,1200))
+        self.assertEqual(b.issues,old.issues)
+        self.assertEqual(self.d.execute('select count(*) from events where kind="revision"').fetchone()[0],1)
+    def test_reduce_allocated(self):
+        i=self.purchase()
+        k=self.add('money',action='پرداخت',account=self.a,party='vendor',amount=900,alloc=[dict(target=i,amount=900)])
+        self.decision(kind='replace',ref=i,after=self.edited(i,price=70))
+        b=self.state()
+        self.assertEqual((b.flows[k]['left'],b.dues[i]['left'],b.bal[self.a]),(200,0,4100))
+        self.assertEqual(b.links,[[k,i,700]])
+        self.assertEqual(exposure(b)[:2],[0,200])
+        self.assertRaises(ValueError,self.add,'allocate',ref=k,alloc=[dict(target=i,amount=1)])
+    def test_revise_sale_reuses_fifo(self):
+        self.purchase()
+        i=self.add('sale',party='p',lines=[self.item(2,200)],cash=self.pay(200))
+        self.decision(kind='replace',ref=i,after=self.edited(i,price=250,qty=3))
+        b=self.state()
+        self.assertEqual((len(b.projects),len(b.issues),b.dues[i]['left'],b.bal[self.a]),(1,1,550,5200))
+        self.assertEqual(project(b,i)[5],300)
+    def test_invalid_revision(self):
+        i=self.purchase()
+        self.add('sale',party='p',lines=[self.item(7,200)])
+        for changes in [dict(qty=3),dict(service=True),dict(name='changed')]:
+            self.assertRaises(ValueError,self.decision,kind='replace',ref=i,after=self.edited(i,**changes))
+        self.assertRaises(ValueError,self.add,'revision',ref=i,after=self.edited(i,price=1))
+        self.assertEqual(situation(self.state())[1][1],300)
+    def test_cheque_details(self):
+        i=self.purchase(cash=self.pay(300,method='چک',number='101',due='1406/01/10',bank='mock',tracking='test'))
+        row=view(self.d,'m','cash',self.dt,self.dt)['tables'][2]['rows'][0]
+        self.assertEqual((row[6],row[7],row[8],row[11],row[15]),('mock','bank','actor',self.dt,'test'))
+        self.assertEqual(api(self.d,'s','meta',{})['obligations'][0]['amount'],'700')
+        self.add('cheque',action='پاس',ref=i+'/cash')
+        self.assertEqual(view(self.d,'m','cash',self.dt,self.dt)['tables'][2]['rows'][0][14],self.dt)
+    def test_review_after_movement(self):
+        i=self.purchase()
+        x=dict(kind='replace',date=self.dt,reason='test',ref=i,after=self.edited(i,price=140))
+        r=workflow(self.d,'s','ask',x)
+        initial=api(self.d,'m','decisionPreview',dict(id=r))
+        self.assertRaises(ValueError,api,self.d,'s','decisionPreview',dict(id=r))
+        project_id=self.add('sale',party='buyer',lines=[self.item(3,200)])
+        self.assertRaises(ValueError,workflow,self.d,'m','accept',dict(id=r,ledger=initial['ledger']))
+        fresh=api(self.d,'m','decisionPreview',dict(id=r))
+        self.assertEqual(fresh['changed'][0][1:],[300,420,300,180])
+        workflow(self.d,'m','accept',dict(id=r,ledger=fresh['ledger']))
+        self.assertEqual(project(self.state(),project_id)[5],420)
+        self.assertEqual(situation(self.state())[1][1],980)
+    def test_date_correction(self):
+        self.dt='1406/01/03'
+        i=self.purchase()
+        a=self.edited(i,price=130)
+        self.dt=a['date']='1406/01/02'
+        self.decision(kind='replace',ref=i,after=a)
+        self.assertEqual(situation(Book(docs(self.d,self.dt),self.dt))[1][1],1300)
+        self.assertFalse(Book(docs(self.d,'1406/01/01'),'1406/01/01').lots)
+    def test_no_stale_revision(self):
+        i=self.purchase()
+        a=self.edited(i,price=150)
+        self.decision(kind='replace',ref=i,after=a)
+        self.assertRaises(ValueError,workflow,self.d,'s','ask',dict(kind='replace',reason='old',date=self.dt,ref=i,base=None,after=a))
+        self.assertEqual(situation(self.state())[1][1],1500)
+    def test_revision_with_partial_and_returns(self):
+        i=self.purchase()
+        self.decision(kind='return',ref=self.firstline(i),qty=1)
+        self.decision(kind='replace',ref=i,after=self.edited(i,price=150))
+        self.assertEqual(self.state().dues[i]['left'],1350)
+        self.assertEqual(situation(self.state())[1][1],1350)
+    def test_revised_cheque_cannot_disappear(self):
+        i=self.purchase(cash=self.pay(200,method='چک',number='a',due=self.dt))
+        self.add('cheque',ref=i+'/cash',action='پاس')
+        x=self.edited(i,price=120)
+        x.pop('cash')
+        self.assertRaises(ValueError,self.decision,kind='replace',ref=i,after=x)
+        self.assertEqual(self.state().bal[self.a],4800)
+    def test_percent_export(self):
+        self.purchase()
+        self.add('sale',party='c',lines=[self.item(1,200)])
+        self.rule('margin','سود / فروش * 75')
+        v=dict(section='report',start=self.dt,end=self.dt,index=-1)
+        raw=api(self.d,'m','excel',v)
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            xml=z.read('xl/worksheets/sheet1.xml').decode()
+            self.assertIn('37.50٪',xml)
+        self.assertEqual(api(self.d,'m','view',dict(v,version=0))['cards'][2][1],'50.00٪')

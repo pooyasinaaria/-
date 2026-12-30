@@ -18,7 +18,14 @@ def metadata(d,user):
     products.update(b.items)
     for k,a in b.items.items():a['stock']=fmtq(sum(size(l['free']) for l in b.lots.values() if l['item']==k))
     tasks=[dict(r) for r in d.execute("select * from workflow w where (actor=? and action='پیش‌نویس') or (?='manager' and action='درخواست' and not exists(select 1 from workflow j where j.ref=w.id and j.action in ('قبول','رد'))) order by seq desc",(user,role(d,user)))]
-    return dict(user=user,role=role(d,user),products=list(products.values()),people=sorted(set(people)|set(b.people.values())),
+    def due_name(i,x):
+        source=b.docs.get(x['ref'],{})
+        return ' • '.join([b.people.get(x['party'],''),x['kind'],source.get('code') or source.get('external') or str(source.get('seq',i[:6])),x['date'],format(x['left'],',')])
+    return dict(user=user,role=role(d,user),
+        obligations=[dict(id=i,party=b.people.get(t['party'],''),sign=t['sign'],text=due_name(i,t),amount=str(t['left']),date=t['date']) for i,t in b.dues.items() if t['left']>0],
+        credits={i:[b.people.get(f['party'],''),f['sign']] for i,f in b.flows.items() if f['valid'] and f['left']},
+        investors=[[i,b.people[c['party']],c['start'],c['principal']] for i,c in b.contracts.items()],
+        chequeInfo={i:dict(c,party=b.people.get(c['party'],''),accountName=b.accounts[c['account']]['name']) for i,c in b.cheques.items()},products=list(products.values()),people=sorted(set(people)|set(b.people.values())),
         accounts=[[i,x['name']+' • '+x.get('owner','')] for i,x in b.accounts.items()],
         projects=[[i,x['code']] for i,x in b.projects.items()],
         lines=[[i,str(b.docs[x['doc']]['seq'])+' • '+b.items.get(x.get('item'),{}).get('name','خدمت')+' • '+fmtq(x['qty'])] for i,x in b.lineinfo.items()],
@@ -41,7 +48,7 @@ def api(d,u,action,x):
         manager(d,u)
         check(day(x['end'])>=day(x['start']),'بازه نامعتبر')
         def snap(s):return metrics(Book(docs(d,s),s))[0]
-        if x.get('target')=='project':
+        if x.get('target') in ('project','projectMargin'):
             b=Book(docs(d,x['end']),x['end'])
             check(x.get('project') in b.projects,'پروژه نمونه را از بازه انتخاب کنید')
             return formula.save(d,u,x,formula.project_values(project(b,x['project'])))
@@ -73,23 +80,45 @@ def api(d,u,action,x):
         return dict(id=i,no=d.execute('select seq from events where id=?',(i,)).fetchone()[0])
     if action=='detail':
         row=d.execute('select body,actor,stamp from events where id=?',(x['id'],)).fetchone()
-        check(row,'سند یافت نشد');return dict(row)
+        check(row,'سند یافت نشد')
+        latest=next((a for a in docs(d) if a['id']==x['id']),None)
+        return dict(row,body=encode(latest) if latest else row['body'])
+    if action=='decisionPreview':
+        manager(d,u)
+        r=d.execute("select body from workflow where id=? and action='درخواست'",(x['id'],)).fetchone()
+        check(r,'درخواست وجود ندارد')
+        req=json.loads(r[0])
+        if req['kind']!='replace':return {}
+        proposed=req['after']
+        for field in ['expenses','lines']:
+            old={l['id'] for l in req['before'].get(field,[])}
+            for l in proposed.get(field,[]):
+                if l.get('id') not in old:l.pop('id',None)
+        result=api(d,u,'review',dict(replacement=req['ref'],after=proposed))
+        result['ledger']=d.execute('select max(seq) from events').fetchone()[0]
+        return result
     if action=='review':
         ref=x.get('replacement')
         if ref:x=x['after']
         y=prepare(x);y['seq']=d.execute('select coalesce(max(seq),0)+1 from events').fetchone()[0]
         check(y['kind'] not in ['void','return'],'درخواست مدیریت لازم است')
-        b=Book([a for a in docs(d) if a['id']!=ref]+[y],y['date'])
+        if ref:y,before,b=correction(d,ref,x)
+        else:
+            b=Book(docs(d)+[y],y['date'])
+            before=Book(docs(d),y['date'])
         def effects(book):
             r=metrics(book)[0];s=situation(book);z=exposure(book)
             return [s[0][1],s[1][1],z[0]+z[2],z[1]+z[3],r[7],r[8],r[6]]
-        before=Book(docs(d),y['date'])
-        if ref:
-            for j,m in before.issues.items():
-                if j in b.issues:check(m['parts']==b.issues[j]['parts'],'گردش وابسته را ابتدا اصلاح کنید')
+
         impact=diff(effects(b),effects(before))
         profit=project(b,y['id'])[4:10] if y['kind']=='sale' else []
-        return dict(impact=impact,profit=profit,total=b.dues.get(y['id'],{}).get('total'),left=b.dues.get(y['id'],{}).get('left'))
+        changed=[]
+        if ref:
+            for i in b.projects:
+                if i in before.projects:
+                    prev,new=project(before,i),project(b,i)
+                    if prev[5:9]!=new[5:9]:changed.append([new[1],prev[5],new[5],prev[8],new[8]])
+        return dict(changed=changed,impact=impact,profit=profit,total=b.dues.get(y['id'],{}).get('total'),left=b.dues.get(y['id'],{}).get('left'))
     if action in ['view','excel']:
         section=x['section']
         r=view(d,u,'report' if section in ['weekly','position'] else section,x['start'],x['end'],x.get('term',''),x.get('version'))

@@ -30,14 +30,14 @@ function add(group,k,v={}){
   s=(k==='price'?ref('ورود بدون بها',meta.lots):k==='delivery'?ref('ردیف سند',meta.lines):item()+input('unit','واحد'))+count();
   if(k!=='delivery')s+=input('price','فی ریال')+details('تخفیف',input('off','تخفیف ریال'))+'<div class=tax>'+input('tax','ارزش افزوده')+'</div>'+(k==='price'?'':tick('service','خدمت'))+(['price','buy'].includes(k)?'<div class=tax>'+tick('nonrecover','مالیات غیرقابل بازیافت')+'</div>':'')+'<strong class=subtotal></strong>'
  }else if(group==='expenses')s=k==='return'?ref('تعهد مرتبط',meta.dues)+amt():party()+opt('type','هزینه',['کمیسیون','خدمات','سایر'])+input('note','عنوان')+amt()+input('rate','یا درصد')+opt('base','مبنا',['فروش خالص','مبلغ توافقی'])+input('basis','مبنای توافقی')+input('paid','پرداخت همزمان')+acc();
- else s=sel('target','سند باز',meta.dues)+amt();
- const target=$('#'+group);target.insertAdjacentHTML('beforeend','<div class="line row">'+s+btn('حذف','remove')+'</div>');fill(target.lastElementChild,v)
+ else s=sel('target','سند باز',eligible())+amt();
+ const target=$('#'+group);target.insertAdjacentHTML('beforeend','<div class="line row">'+s+btn('حذف','remove')+'</div>');fill(target.lastElementChild,v);if(v.id)target.lastElementChild.dataset.lineId=v.id
 }
 function fill(root,v){root.querySelectorAll('[name]').forEach(el=>{if(el.name in v){if(el.type==='checkbox')el.checked=!!v[el.name];else el.value=v[el.name]}})}
 function fields(root){return Object.fromEntries([...root.querySelectorAll('[name]')].filter(e=>!e.disabled&&(e.type!=='checkbox'||e.checked)).map(e=>[e.name,e.value.trim()]))}
 function data(){
  let x={...fields($('#mainFields')),kind:editing}
- for(let g of ['lines','expenses','alloc'])x[g]=all('#'+g+' .line').map(fields);
+ for(let g of ['lines','expenses','alloc'])x[g]=all('#'+g+' .line').map(el=>({...fields(el),...(el.dataset.lineId?{id:el.dataset.lineId}:{})}));
  for(let l of [x,...x.lines]){
  const p=meta.products.find(a=>a.name===l.name&&!a.id)
  if(p&&!l.service&&!l.legacy&&['buy','open','sku'].includes(x.kind))l.legacy=p.code
@@ -76,6 +76,10 @@ function editor(k='buy',v={}){
  f.code.addEventListener('change',()=>{let a=meta.sales.find(r=>r[1]===f.code.value);if(a&&a[0]!==editingId){if(a[2]!==f.party.value)return showError(Error('این کد برای مشتری دیگری است'));if(confirm('همین پروژه را برای اصلاح باز کنید؟')){dirty=false;openDocument(a[0]).catch(showError)}}})
  }
  }
+ if(['money','allocate','cheque'].includes(k)){
+ $('#alloc').insertAdjacentHTML('beforebegin','<div id=suggest></div>')
+ suggestions()
+ }
  $('#editor').addEventListener('input',()=>dirty=true)
  $('#editor').onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();let a=all('#editor input,#editor select').filter(el=>el.offsetWidth&&!el.disabled);a[a.indexOf(e.target)+1]?.focus()}}
  $('#editor').oninput=update;$('#editor').onchange=update;
@@ -83,11 +87,20 @@ function editor(k='buy',v={}){
  let review=ask?{}:await api('review',editingId?{replacement:editingId,after:x}:x);ask=ask||!!editingId;
  let names=[x.party,...x.expenses.map(l=>l.party)].filter(n=>n&&!meta.people.includes(n));
  let goods=x.lines.filter(l=>!l.service&&l.name&&!meta.products.some(p=>p.name===l.name)).map(l=>l.name)
- modal('<h2>'+esc(kinds[k])+' • '+esc(x.date)+'</h2>'+((names.length||goods.length)?'<p class=alert>افزودن یا تطبیق نام‌های جدید • '+esc([...names,...goods].join('، '))+'</p>':'')+'<h3>'+esc(x.party||x.name||'')+'</h3>'+esc($('#total')?.textContent||'')+(review.left!=null?'<p>مانده سند '+fa(review.left)+'</p>':'')+impactHTML(review)+pretty(x)+btn(ask?'ارسال برای مدیر':'تأیید و ثبت','commit','','primary'))
+ let closeNames=[]
+ for(const [added,source] of [[names,meta.people],[goods,meta.products.map(p=>p.name)]]){
+ for(const n of added){
+ const normal=partyKey(n)
+ if(normal.length<2)continue
+ const nearby=source.filter(v=>partyKey(v).includes(normal)||normal.includes(partyKey(v))).slice(0,4)
+ if(nearby.length)closeNames.push(n+' ← '+nearby.join('، '))
+ }}
+ modal((closeNames.length?'<p class=alert>پیش از تأیید نام‌های مشابه را بررسی کنید • '+esc(closeNames.join(' | '))+'</p>':'')+'<h2>'+esc(kinds[k])+' • '+esc(x.date)+'</h2>'+((names.length||goods.length)?'<p class=alert>افزودن یا تطبیق نام‌های جدید • '+esc([...names,...goods].join('، '))+'</p>':'')+'<h3>'+esc(x.party||x.name||'')+'</h3>'+esc($('#total')?.textContent||'')+(review.left!=null?'<p>مانده سند '+fa(review.left)+'</p>':'')+impactHTML(review)+pretty(x)+btn(ask?'ارسال برای مدیر':'تأیید و ثبت','commit','','primary'))
  }catch(e){showError(e)}};update()
 }
 function update(e){
  const f=$('#editor');if(!f)return
+ if($('#suggest')&&e?.type==='input'&&['party','ref','action','date'].includes(e?.target.name))suggestions()
  if(e?.target.name==='name'&&e.target.closest('.line')){
  let a=meta.products.find(p=>p.name===e.target.value),u=e.target.closest('.line').querySelector('[name=unit]');if(a&&u)u.value=a.unit
  }
@@ -115,8 +128,8 @@ function modal(s){$('#content').innerHTML=s;$('dialog').showModal()}
 function grid(t,i){
  let p=pages[i]||0,n=t.rows.length,chunk=30;
  let rows=t.rows.slice(p*chunk,(p+1)*chunk)
- function cell(v,j){if(current==='inventory'&&i===0&&j===2)return '<td>'+btn(v,'focusitem',v)+'</td>';if(current==='invest'&&i===0&&t.head[j]==='شناسه')return '<td>'+btn('گردش بانکی','contract',v)+'</td>';return '<td>'+((t.head[j]==='شناسه'&&['docs','projects','purchases'].includes(current))?btn('مشاهده','doc',v):esc(kinds[v]||fa(v)))+'</td>'}
- return panel('<div class=title><h3>'+esc(t.head[0])+' • '+fa(n)+'</h3><div class=actions>'+btn('اکسل','export',i)+(p?btn('قبلی','page',i+':'+(p-1)):'')+((p+1)*chunk<n?btn('بعدی','page',i+':'+(p+1)):'')+'</div></div><div class=scroll><table><thead><tr>'+t.head.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(cell).join('')+'</tr>').join('')+'</tbody></table>'+(n?'':'<p>در این بازه موردی ثبت نشده است.</p>')+'</div>')
+ function cell(v,j,activeRow){if(current==='cash'&&i===2&&j===1)return '<td>'+btn(v,'showcheck',activeRow.at(-1))+'</td>';if(current==='inventory'&&i===0&&j===2)return '<td>'+btn(v,'focusitem',v)+'</td>';if(current==='invest'&&i===0&&t.head[j]==='شناسه')return '<td>'+btn('گردش بانکی','contract',v)+'</td>';return '<td>'+((t.head[j]==='شناسه'&&['docs','projects','purchases'].includes(current))?btn('مشاهده','doc',v):esc(kinds[v]||fa(v)))+'</td>'}
+ return panel('<div class=title><h3>'+esc(t.head[0])+' • '+fa(n)+'</h3><div class=actions>'+btn('اکسل','export',i)+(p?btn('قبلی','page',i+':'+(p-1)):'')+((p+1)*chunk<n?btn('بعدی','page',i+':'+(p+1)):'')+'</div></div><div class=scroll><table><thead><tr>'+t.head.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((v,j)=>cell(v,j,r)).join('')+'</tr>').join('')+'</tbody></table>'+(n?'':'<p>در این بازه موردی ثبت نشده است.</p>')+'</div>')
 }
 document.addEventListener('focusout',e=>{
  const x=e.target
@@ -147,7 +160,7 @@ async function navigate(k){
  d.setDate(d.getDate()-6)
  f.end.value=today();f.start.value=v==='7'?today(d):v==='m'?today().slice(0,7)+'/01':today().slice(0,4)+'/01/01'
  }
- $('#filters').onsubmit=async e=>{e.preventDefault();if(dirty&&!confirm('تغییرات فرم ذخیره نشده است. ادامه؟'))return;dirty=false;range=fields(e.target);if(range.version)range.version=Number(range.version);else delete range.version;try{await navigate(k)}catch(e){showError(e)}}
+ $('#filters').onsubmit=async e=>{e.preventDefault();if(dirty&&!confirm('تغییرات فرم ذخیره نشده است. ادامه؟'))return;dirty=false;range=fields(e.target);range.start=digits(range.start);range.end=digits(range.end);if(range.version)range.version=Number(range.version);else delete range.version;try{await navigate(k)}catch(e){showError(e)}}
  if($('#user'))$('#user').onsubmit=async e=>{e.preventDefault();try{let v=await api('user',fields(e.target));e.target.reset();modal(esc(v))}catch(e){showError(e)}}
  if($('#access'))$('[name=target]').onchange=e=>{$('[name=expr]').value=meta.rules[e.target.value]||''};
  if($('#access'))$('#access').onsubmit=async e=>{e.preventDefault();try{modal(esc(await api('access',fields(e.target))));e.target.reset()}catch(error){showError(error)}}
@@ -196,14 +209,34 @@ document.addEventListener('click',async e=>{
  if(x.resume){let v=JSON.parse(meta.tasks.find(t=>t.id===x.resume).body);showEditor(v.kind,v)}
  if('commit'in x){
   let v=data(),ask=['return','void'].includes(editing)
-  if(editingId){let reason=prompt('دلیل درخواست اصلاح');if(!reason)return;ask=true;v={kind:'replace',after:v,ref:editingId,date:v.date,reason}}
+  if(editingId){let reason=prompt('دلیل درخواست اصلاح');if(!reason)return;ask=true;v={kind:'replace',after:v,ref:editingId,base:editingVersion,date:v.date,reason}}
   let r=await api(ask?'ask':'post',ask?v:{request,data:v})
   $('dialog').close();meta=await api('meta');dirty=false;editingId='';await navigate(parentSection)
   body.insertAdjacentHTML('afterbegin','<p class=ok>'+(ask?'درخواست ثبت شد':'ثبت موفق • سند '+r.no+' • '+esc(r.id))+'</p>')
  }
  if(x.doc){let a=await api('detail',{id:x.doc});modal('<h2>مشخصات سند</h2>'+pretty(JSON.parse(a.body))+btn('درخواست اصلاح','editdoc',x.doc)+btn('درخواست ابطال','void',x.doc))}
  if(x.void){$('dialog').close();showEditor('void',{ref:x.void})}
- if(x.accept||x.reject){let reason=prompt('دلیل تصمیم');if(reason){await api(x.accept?'accept':'reject',{id:x.accept||x.reject,reason});meta=await api('meta');await navigate(current)}}
+ if(x.accept){
+ const review=await api('decisionPreview',{id:x.accept})
+ modal('<h2>تأیید مدیر</h2>'+impactHTML(review)+input('decisionReason','دلیل تصمیم')+btn('تأیید نهایی','approve',x.accept,'primary'))
+ $('#content').dataset.ledger=review.ledger||''
+ }
+ if(x.approve||x.reject){
+ const reason=x.approve?$('[name=decisionReason]').value.trim():prompt('دلیل رد')
+ if(!reason)throw Error('دلیل تصمیم را بنویسید')
+ const data={id:x.approve||x.reject,reason}
+ if(x.approve&&$('#content').dataset.ledger)data.ledger=Number($('#content').dataset.ledger)
+ await api(x.approve?'accept':'reject',data);$('dialog').close();meta=await api('meta');await navigate(current)
+ }
+ if(x.pick){
+ const t=meta.obligations.find(a=>a.id===x.pick)
+ if(t&&!all('#alloc select').some(el=>el.value===t.id)){
+ let amount=BigInt(digits($('#mainFields [name=amount]')?.value||0))
+ const used=all('#alloc [name=amount]').reduce((s,e)=>s+BigInt(digits(e.value)||0),0n)
+ add('alloc',editing,{target:t.id,amount:amount>used?String(BigInt(t.amount)<amount-used?BigInt(t.amount):amount-used):''});dirty=true
+ }}
+ if(x.investref){let v=fields($('#mainFields'));showEditor('investment',{ref:x.investref,date:v.date,formal:v.formal,account:v.account,amount:v.amount,action:v.action==='دریافت'?'اصل ورودی':'سود'})}
+ if(x.showcheck)checkDetails(x.showcheck)
  if(x.pane!==undefined){
  all('#output>section').forEach((el,i)=>el.hidden=x.pane==='checks'?i!==2:i===2)
  }
@@ -211,7 +244,7 @@ document.addEventListener('click',async e=>{
  if('backup'in x){await api('backup');await navigate(current)}
  if('restore'in x){let id=result.tables[0].rows[0]?.[1];if(id)modal(esc(await api('restore',{id})))}
  if('print'in x){let temp=pages;pages={};const t=result.tables;let o=$('#output').innerHTML;$('#output').querySelectorAll('tbody').forEach((el,i)=>el.innerHTML=t[i].rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(kinds[v]||fa(v))+'</td>').join('')+'</tr>').join(''));window.print();$('#output').innerHTML=o;pages=temp}
- if('export'in x){let a=document.createElement('a');a.href=URL.createObjectURL(await api('excel',{section:current,...range,index:x.export}));a.download=current+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+ if('export'in x){let a=document.createElement('a');a.href=URL.createObjectURL(await api('excel',{section:current,...range,version:result.version,index:x.export}));a.download=current+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
  }catch(e){$('dialog').close();showError(e);window.scrollTo(0,0)}finally{busy=false}
 })
 start().catch(e=>{$('#splash')?.remove();showError(e)})

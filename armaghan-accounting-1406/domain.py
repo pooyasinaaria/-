@@ -81,6 +81,7 @@ class Book:
         self.taxes=[];self.seen=set();self.cases={};self.associations=[];self.lineinfo={};self.codes=set()
         for e in docs:
             if e['kind'] in ['party','sku','account'] and e['date']<=asof:self.apply(e)
+        self.repriced={l['id']:e['revisionSeq'] for e in docs if 'revisionSeq' in e for l in [e]+e.get('expenses',[])}
         timeline=[]
         for e in docs:
             if e['kind'] in ['party','sku','account'] or e['date']>asof:continue
@@ -95,7 +96,7 @@ class Book:
         for dt,seq,part,entry in sorted(timeline):
             if not part:self.apply(entry);continue
             e,r,j=entry
-            self.dt=dt
+            self.dt=dt;self.seq=e['seq'];self.i=e['id']
             i=e['id'];source=i+'/'+str(j) if isinstance(e['cash'],list) else i
             sign=-1 if e['kind'] in ('buy','price') else 1
             p=key(e.get('party')) or self.dues[i]['party']
@@ -129,6 +130,9 @@ class Book:
         for a in targets:
             t=self.dues.get(a['target']);v=amt(a['amount'])
             check(t and t['party']==f['party'] and t['sign']==f['sign'],'جهت یا طرف تخصیص نادرست است')
+            if self.repriced.get(t['id'],0)>self.seq and v>t['left']:
+                v=max(0,t['left'])
+                if not v:continue
             check(v<=min(t['left'],f['left']),'تخصیص بیشتر از مانده است')
             f['left']-=v;t['left']-=v;self.links.append([f['id'],t['id'],v])
     def flow(self,i,x,p,sign,ref,targets=None):
@@ -142,7 +146,7 @@ class Book:
             no=key(x.get('number'));due=x.get('due','')
             check(no and day(due)>=day(self.dt),'شماره یا سررسید چک معتبر نیست')
             self.once('cheque',acc,no)
-            self.cheques[i]=dict(id=i,no=no,due=due,state='ضمانت' if method=='ضمانت' else 'در جریان',party=p,sign=sign,amount=v,account=acc)
+            self.cheques[i]=dict(id=i,no=no,due=due,issued=self.dt,bank=x.get('bank') or self.accounts[acc].get('bank',''),tracking=x.get('tracking',''),formal=self.docs.get(self.i,{}).get('formal',''),state='ضمانت' if method=='ضمانت' else 'در جریان',party=p,sign=sign,amount=v,account=acc)
             if method=='ضمانت':
                 check(not targets,'چک ضمانتی تسویه نیست');f['valid']=False;return
         else:
@@ -168,7 +172,7 @@ class Book:
         if action=='واگذاری':
             check(c['state']=='در جریان' and c['sign']==1,'فقط چک دریافتی قابل واگذاری است')
             p=self.person(x['party']);f=dict(id=self.i,party=p,total=c['amount'],left=c['amount'],sign=-1,valid=True,method='واگذاری',account=c['account'],ref=i,date=self.dt)
-            self.flows[self.i]=f;self.allocate(f,x.get('alloc',[]));c.update(state='واگذار شده',assigned=self.i);return
+            self.flows[self.i]=f;self.allocate(f,x.get('alloc',[]));c.update(state='واگذار شده',assigned=self.i,assignedTo=p,assignedOn=self.dt);return
         if action=='پاس':
             check(c['state']!='ضمانت','چک ضمانت قابل پاس مستقیم نیست')
             if c['state']=='در جریان':self.bal[c['account']]+=c['amount']*c['sign']

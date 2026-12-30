@@ -6,7 +6,7 @@ from storage import audit,manager
 
 DEFAULT='فروش - کالا - مستقیم - عمومی - دستی - مالی'
 NAMES=DEFAULT.split(' - ')
-def evaluate(expr,values):
+def evaluate(expr,values,percent=False):
     check(isinstance(expr,str) and 0<len(expr)<=240,'طول فرمول معتبر نیست')
     expr=expr.translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹×÷−٪','0123456789*/-%'))
     check(re.fullmatch(r'[آ-ی۰-۹0-9.+*/%() -]+',expr),'کاراکتر غیرمجاز')
@@ -31,14 +31,22 @@ def evaluate(expr,values):
             check(isinstance(n.op,ast.Div) and b,'تقسیم نامعتبر یا مخرج صفر')
             return a/b,u-v
         x,u=visit(root)
+        if percent:
+            check(u==0 and abs(x)<10**14,'درصد باید نسبت دو مبلغ باشد')
+            return str(x.quantize(D('.01'),rounding='ROUND_HALF_UP'))+'٪'
         check(u==1 and abs(x)<10**19,'نتیجه باید مبلغ ریال معتبر باشد')
         return rial(x)
     except (DecimalException,SyntaxError,RecursionError):raise ValueError('عبارت نامعتبر')
 def versions(d):
     return [[0,DEFAULT,'پایه','','net']]+[[r['seq'],json.loads(r['body'])['new'],r['actor'],r['stamp'],json.loads(r['body']).get('target','net')] for r in d.execute("select * from workflow where action='فرمول' order by seq")]
 PROJECT='فروش - کالا - مستقیم'
+MARGIN='سود / فروش * 100'
+def percentage(expr,profit,sales):
+    if profit is None or not sales:return 'نامعین'
+    try:return evaluate(expr,{'سود':profit,'فروش':sales},True)
+    except ValueError:return 'نامعین'
 def rules(d,version=None):
-    config={'net':DEFAULT,'project':PROJECT}
+    config={'net':DEFAULT,'project':PROJECT,'margin':MARGIN,'projectMargin':MARGIN,'expense':'هزینه / فروش * 100'}
     for row in d.execute("select seq,body from workflow where action='فرمول' order by seq"):
         if version is not None and row[0]>version:break
         change=json.loads(row[1]);config[change.get('target','net')]=change['new']
@@ -53,10 +61,20 @@ def save(d,user,x,values):
         check(seq==x['version'],'نسخه تغییر کرده است')
         new=x['expr']
         target=x.get('target','net')
-        check(target in ('net','project') or re.fullmatch(r'custom:[آ-ی ]{2,40}',target),'نام شاخص نامعتبر')
-        old=rules(d).get(target)
+        check(target in ('net','project','margin','projectMargin','expense') or re.fullmatch(r'(?:custom|percent):[آ-ی ]{2,40}',target),'نام شاخص نامعتبر')
+        active=rules(d);old=active.get(target)
         env=values if isinstance(values,dict) else dict(zip(NAMES,values))
-        pair=[evaluate(old,env) if old else None,evaluate(new,env)]
+        percent=target in ('margin','projectMargin','expense') or target.startswith('percent:')
+        if target in ('margin','projectMargin'):
+            profit=evaluate(active['project' if target=='projectMargin' else 'net'],env)
+            env={'سود':profit,'فروش':env['فروش']}
+        if target=='expense':
+            check(all(env[k] is not None for k in NAMES),'داده ناقص است')
+            env={'هزینه':sum(env[k] for k in NAMES[1:]),'فروش':env['فروش']}
+        check(not percent or env['فروش'] or target.startswith('percent:'),'فروش صفر است')
+        try:previous=evaluate(old,env,percent) if old else None
+        except ValueError:previous='نامعین'
+        pair=[previous,evaluate(new,env,percent)]
         if x.get('activate'):
             check(pair==x.get('pair'),'پیش‌نمایش تغییر کرده است')
             audit(d,user,'فرمول','',dict(old=old,new=new,target=target,pair=pair,start=x['start'],end=x['end']))
