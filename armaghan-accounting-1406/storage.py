@@ -12,7 +12,10 @@ def open_db(path):
     return d
 def migrate(d):
     version=d.execute('pragma user_version').fetchone()[0]
-    if version==1:return
+    if version==2:return
+    if version==1:
+        d.executescript('BEGIN IMMEDIATE; CREATE TABLE disabled(name TEXT PRIMARY KEY REFERENCES users(name)); INSERT INTO migration VALUES(2,CURRENT_TIMESTAMP); PRAGMA user_version=2; COMMIT;')
+        return
     check(version==0,'نسخه پایگاه پشتیبانی نمی‌شود')
     d.executescript("""BEGIN IMMEDIATE;
     CREATE TABLE users(name TEXT PRIMARY KEY,role TEXT CHECK(role IN ('manager','staff')),salt BLOB NOT NULL,verifier BLOB NOT NULL);
@@ -28,7 +31,9 @@ def migrate(d):
     for table in ['events','workflow','archive']:
         for op in ['UPDATE','DELETE']:
             d.execute(f"CREATE TRIGGER protect_{table}_{op} BEFORE {op} ON {table} BEGIN SELECT RAISE(ABORT,'immutable'); END")
+    migrate(d)
 def role(d,user):
+    check(not d.execute('select 1 from disabled where name=?',(user,)).fetchone(),'حساب غیرفعال است')
     row=d.execute('select role from users where name=?',(user,)).fetchone()
     check(row,'ورود لازم است');return row[0]
 def manager(d,user):check(role(d,user)=='manager','فقط مدیر')
@@ -46,6 +51,7 @@ def login(d,name,p):
     row=d.execute('select * from users where name=?',(clean(name),)).fetchone()
     val=verifier(p,row['salt'] if row else bytes(24))
     check(row and hmac.compare_digest(row['verifier'],val),'نام کاربری یا رمز صحیح نیست')
+    role(d,row['name'])
     return row['name']
 def audit(d,user,action,ref,body):
     i=uid();d.execute('insert into workflow(id,actor,action,ref,body,stamp) values(?,?,?,?,?,?)',(i,user,action,ref,encode(body),stamp()))
@@ -68,6 +74,7 @@ def post(d,user,data,request):
         old=d.execute('select id,actor,body from events where request=?',(request,)).fetchone()
         if old:check(old['actor']==user and json.loads(old['body']).get('_digest')==digest,'کلید درخواست تکراری');return old['id']
         x=prepare(data);x['_digest']=digest;kind=x['kind']
+        if kind=='buy':check(not any(l.get('project') for l in x['lines']),'هزینه مستقیم را در پروژه ثبت کنید')
         if kind in ['open','account']:manager(d,user)
         check(kind not in ['void','return'],'برگشت نیازمند درخواست مدیر است')
         check(not x.get('approved'),'درخواست نامعتبر')
@@ -79,7 +86,7 @@ def persist(d,user,x,request):
     if x['kind']=='sale' and not x.get('code'):
         x['code']=('KG' if x.get('formal')=='رسمی' else 'FK')+'-'+x['date'][:4]+'-'+str(x['seq']).zfill(3)
     if x['kind']=='sale':
-        for r in d.execute("select body from events where kind='sale'"):
+        for r in d.execute("select body from events where kind='sale' and id not in (select json_extract(body,'$.ref') from events where kind='void')"):
             check(key(json.loads(r[0])['code'])!=key(x['code']),'کد پروژه تکراری است؛ از فهرست پروژه‌ها باز کنید')
     if x['kind'] in ['buy','sale','delivery','out','fh','resolve','open','price']:
         check(not any(e['date']>x['date'] and e['kind'] in ['out','sale','fh','resolve','delivery','return'] for e in before),'تاریخ پیش از گردش قطعی است؛ ابتدا اسناد وابسته را بررسی کنید')
@@ -97,17 +104,26 @@ def workflow(d,user,action,x):
         d.execute('begin immediate')
         if action=='draft':return audit(d,user,'پیش‌نویس',x.get('draft',''),x)
         if action=='ask':
-            check(x.get('reason') and x['kind'] in ['void','return'],'نوع یا دلیل اصلاح لازم است')
+            check(x.get('reason') and x['kind'] in ['void','return','replace'],'نوع یا دلیل اصلاح لازم است')
+            if x['kind']=='replace':
+                x=dict(x,before=next((a for a in docs(d) if a['id']==x['ref']),None))
+                check(x['before'] and x['before']['kind']==x['after']['kind'] and x['after']['kind'] in ['buy','sale'],'مرجع ویرایش نامعتبر')
+                check(x['after']['date']==x['date'] and x['date']>=x['before']['date'],'تاریخ اصلاح نامعتبر')
             return audit(d,user,'درخواست',x.get('ref',''),x)
         manager(d,user);check(action in ['accept','reject'],'تصمیم نامعتبر')
         r=d.execute("select * from workflow where id=? and action='درخواست'",(x['id'],)).fetchone()
         check(r and not d.execute("select 1 from workflow where ref=? and action in ('قبول','رد')",(x['id'],)).fetchone(),'درخواست بسته یا نامعتبر')
         body=json.loads(r['body']);result=None
         if action=='accept':
+            if body['kind']=='replace':
+                persist(d,user,prepare(dict(kind='void',date=body['date'],ref=body['ref'],reason=body['reason'])),'reverse-'+x['id'])
+                body=body['after']
             result=persist(d,user,prepare(body),'decision-'+x['id'])
         return audit(d,user,'قبول' if result else 'رد',x['id'],dict(request=body,document=result,reason=x.get('reason')))
 def protect(data,reverse=False):
     # Windows DPAPI is scoped to the current Windows profile.
+    if os.name!='nt':
+        raise ValueError('پشتیبان رمزگذاری‌شده نیازمند ویندوز است')
     from ctypes import wintypes as w
     class Blob(ctypes.Structure):
         _fields_=[('length',w.DWORD),('data',ctypes.c_void_p)]

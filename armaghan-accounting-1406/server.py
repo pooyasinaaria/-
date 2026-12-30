@@ -1,6 +1,6 @@
 """Loopback-only service. No remote endpoints."""
 from storage import *
-from reports import view
+from reports import view,metrics,diff,formula,project,situation,exposure
 from archive import stage,preview,xlsx
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs
@@ -16,6 +16,7 @@ def metadata(d,user):
     _,sku,people=preview(d)
     products={key(k):dict(name=k,code=v,unit='') for k,v in sku.items()}
     products.update(b.items)
+    for k,a in b.items.items():a['stock']=fmtq(sum(size(l['free']) for l in b.lots.values() if l['item']==k))
     tasks=[dict(r) for r in d.execute("select * from workflow w where (actor=? and action='پیش‌نویس') or (?='manager' and action='درخواست' and not exists(select 1 from workflow j where j.ref=w.id and j.action in ('قبول','رد'))) order by seq desc",(user,role(d,user)))]
     return dict(user=user,role=role(d,user),products=list(products.values()),people=sorted(set(people)|set(b.people.values())),
         accounts=[[i,x['name']+' • '+x.get('owner','')] for i,x in b.accounts.items()],
@@ -28,7 +29,38 @@ def metadata(d,user):
         contracts=[[i,b.people[x['party']]+' • '+x['start']+' • '+i[:6]] for i,x in b.contracts.items()],
         holds=[[i,b.items[x['item']]['name']+' • '+b.people.get(x['party'],'')] for i,x in b.issues.items() if x['kind'] in ['امانی','در انتظار'] and x['parts']],tasks=tasks)
 def api(d,u,action,x):
-    if action=='meta':return metadata(d,u)
+    role(d,u)
+    if action=='meta':
+        info=metadata(d,u)
+        info['versions']=formula.versions(d);info['rules']=formula.rules(d)
+        info['last']=d.execute('select max(stamp) from snapshots').fetchone()[0]
+        info['fh']=[[a['id'],a.get('party','')+' • '+a.get('code','')+' • '+str(a.get('amount',''))] for a in docs(d) if a['kind']=='fh']
+        info['sales']=[[a['id'],a['code'],a.get('party',''),a['date']] for a in docs(d) if a['kind']=='sale']
+        return info
+    if action=='formula':
+        manager(d,u)
+        check(day(x['end'])>=day(x['start']),'بازه نامعتبر')
+        def snap(s):return metrics(Book(docs(d,s),s))[0]
+        if x.get('target')=='project':
+            b=Book(docs(d,x['end']),x['end'])
+            check(x.get('project') in b.projects,'پروژه نمونه را از بازه انتخاب کنید')
+            return formula.save(d,u,x,formula.project_values(project(b,x['project'])))
+        return formula.save(d,u,x,diff(snap(x['end']),snap(jal(day(x['start'])-timedelta(days=1)))))
+    if action=='access':
+        manager(d,u);name=x['name'];op=x['op']
+        check(name!=u and d.execute('select 1 from users where name=?',(name,)).fetchone(),'کاربر دیگری انتخاب کنید')
+        with d:
+            if op=='غیرفعال':d.execute('insert or ignore into disabled values(?)',(name,))
+            elif op=='فعال':d.execute('delete from disabled where name=?',(name,))
+            elif op in ('manager','staff'):d.execute('update users set role=? where name=?',(op,name))
+            else:
+                check(op=='رمز' and 12<=len(x['password'])<=256,'رمز حداقل ۱۲ نویسه')
+                salt=secrets.token_bytes(24)
+                d.execute('update users set salt=?,verifier=? where name=?',(salt,verifier(x['password'],salt),name))
+            audit(d,u,'دسترسی',name,dict(operation=op))
+        for k in list(sessions):
+            if sessions[k][0]==name:del sessions[k]
+        return 'تغییر ثبت شد'
     if action=='user':create_user(d,x['name'],x['password'],u);return 'کاربر ایجاد شد'
     if action=='backup':manager(d,u);return backup(d,BACKUPS)
     if action=='restore':
@@ -43,12 +75,25 @@ def api(d,u,action,x):
         row=d.execute('select body,actor,stamp from events where id=?',(x['id'],)).fetchone()
         check(row,'سند یافت نشد');return dict(row)
     if action=='review':
+        ref=x.get('replacement')
+        if ref:x=x['after']
         y=prepare(x);y['seq']=d.execute('select coalesce(max(seq),0)+1 from events').fetchone()[0]
         check(y['kind'] not in ['void','return'],'درخواست مدیریت لازم است')
-        b=Book(docs(d)+[y],'1499/12/29')
-        return dict(total=b.dues.get(y['id'],{}).get('total'),left=b.dues.get(y['id'],{}).get('left'))
+        b=Book([a for a in docs(d) if a['id']!=ref]+[y],y['date'])
+        def effects(book):
+            r=metrics(book)[0];s=situation(book);z=exposure(book)
+            return [s[0][1],s[1][1],z[0]+z[2],z[1]+z[3],r[7],r[8],r[6]]
+        before=Book(docs(d),y['date'])
+        if ref:
+            for j,m in before.issues.items():
+                if j in b.issues:check(m['parts']==b.issues[j]['parts'],'گردش وابسته را ابتدا اصلاح کنید')
+        impact=diff(effects(b),effects(before))
+        profit=project(b,y['id'])[4:10] if y['kind']=='sale' else []
+        return dict(impact=impact,profit=profit,total=b.dues.get(y['id'],{}).get('total'),left=b.dues.get(y['id'],{}).get('left'))
     if action in ['view','excel']:
-        r=view(d,u,x['section'],x['start'],x['end'],x.get('term',''))
+        section=x['section']
+        r=view(d,u,'report' if section in ['weekly','position'] else section,x['start'],x['end'],x.get('term',''),x.get('version'))
+        if section=='position':r.update(cards=[],chart=[],tables=[r['tables'][1]])
         if action=='excel':
             t=r['tables'][int(x['index'])];return xlsx(t['head'],t['rows'])
         return r
@@ -67,6 +112,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get('Host')!=self.server.local:return self.send_error(403)
         name=urlsplit(self.path).path
+        assets={'/PAXIOM.png':'image/png','/modules.js':'text/javascript','/theme.css':'text/css'}
+        if name=='/':
+            import html
+            signature=os.environ.get('PAXIOM_SIGNATURE','')
+            page=(ROOT/'index.html').read_text(encoding='utf8').replace('__SIGNATURE__',html.escape(signature))
+            return self.reply(page.encode(),mime='text/html')
+        assets.update({'/ui/'+x+'.js':'text/javascript' for x in ['purchasing', 'sales', 'stock', 'bank', 'contacts', 'capital', 'reporting', 'admin']})
+        if name in assets:return self.reply((ROOT/name[1:]).read_bytes(),mime=assets[name])
         if name not in ['/','/client.js','/office.css']:return self.send_error(404)
         self.reply((ROOT/('index.html' if name=='/' else name[1:])).read_bytes(),mime={'/':'text/html','/client.js':'text/javascript','/office.css':'text/css'}[name])
     def do_POST(self):
@@ -87,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
                 if a=='logout':sessions.pop(sid,None);return self.reply({},sid='')
                 if not user:return self.reply(dict(error='دوباره وارد شوید'),401)
                 sessions[sid]=(user,time.time()+3600)
-                if not list(BACKUPS.glob(datetime.now().strftime('%Y%m%d')+'-*.dpapi')):backup(d,BACKUPS)
+                if os.name=='nt' and not list(BACKUPS.glob(datetime.now().strftime('%Y%m%d')+'-*.dpapi')):backup(d,BACKUPS)
                 result=api(d,user,a,x)
                 self.reply(result,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' if a=='excel' else 'application/json')
         except ValueError as e:self.reply(dict(error=str(e)),400)
@@ -97,8 +150,9 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     DATA.mkdir(parents=True,exist_ok=True)
     with closing(open_db(DB)) as d:
+        if d.execute('pragma user_version').fetchone()[0]==1:backup(d,BACKUPS)
         migrate(d)
-        if not list(BACKUPS.glob(datetime.now().strftime('%Y%m%d')+'-*.dpapi')):backup(d,BACKUPS)
+        if os.name=='nt' and not list(BACKUPS.glob(datetime.now().strftime('%Y%m%d')+'-*.dpapi')):backup(d,BACKUPS)
         if '--stage' in sys.argv:
             i,n=stage(d,sys.argv[sys.argv.index('--stage')+1])
             print('rows added',n,'sheets',d.execute('select count(distinct sheet) from archive where hash=?',(i,)).fetchone()[0])

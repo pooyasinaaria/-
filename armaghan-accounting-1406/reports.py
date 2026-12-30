@@ -42,6 +42,9 @@ def situation(b):
         rows.append([term+' • اعتبار و پیش‌پرداخت',sum(f['left'] for f in b.flows.values() if f['valid'] and f['sign']==-sign)+sum(-a['left'] for a in b.dues.values() if a['sign']==-sign and a['left']<0)])
     rows.extend([['مانده اصل',sum(c['principal'] for c in b.contracts.values())],['سود تعهدشده باز',sum(max(0,c['profit']-c['paid']) for c in b.contracts.values())]])
     assets=sum(r[1] for r in rows[:7] if r[1]!=None);debt=sum(r[1] for r in rows[7:])
+    outgoing,incoming,payable,receivable,_=exposure(b)
+    rows.extend([['تعدیل خالص اعتبار دریافتی',incoming+receivable-sum(r[1] for r in rows[3:7])],['تعدیل خالص اعتبار پرداختی',outgoing+payable-debt]])
+    assets+=rows[-2][1];debt+=rows[-1][1]
     incomplete=any(v==None or 'موقت' in k for k,v in rows)
     for k,side in [('دارایی ثابت',1),('رهن',1),('جاری شرکا',-1),('حقوق معوق',-1),('مالیات معوق',-1),('مانده وام',-1)]:
         x=b.summaries.get(key(k));v=opt(x['amount']) if x else None
@@ -51,7 +54,23 @@ def situation(b):
         else:debt+=v
     tail=' • ناقص' if incomplete else ' • مدیریتی'
     return rows+[['دارایی‌های ثبت‌شده'+tail,assets],['بدهی‌های ثبت‌شده'+tail,debt],['خالص'+tail,assets-debt]]
-def view(d,user,section,start,end,term=''):
+import formula
+def exposure(b,party=None):
+    # Separate customer and supplier balances, preserving unallocated credits.
+    totals=[0,0,0,0,0]
+    for p in ([party] if party is not None else b.people):
+        for j,sign in enumerate([-1,1]):
+            net=sum(a['left'] for a in b.dues.values() if a['party']==p and a['sign']==sign)
+            net-=sum(f['left'] for f in b.flows.values() if f['valid'] and f['party']==p and f['sign']==sign)
+            totals[j]+=max(net,0);totals[1-j]+=max(-net,0)
+            totals[j+2]+=sum(c['amount'] for c in b.cheques.values() if c['party']==p and c['sign']==sign and c['state']=='در جریان')
+        for c in b.contracts.values():
+            if c['party']==p:
+                totals[0]+=c['principal']+max(0,c['profit']-c['paid'])
+                totals[1]+=max(0,c['paid']-c['profit'])
+                totals[4]+=rial(D(c['principal'])*c['rate']*max(0,(day(c['end'])-day(b.asof)).days)/3000)
+    return totals
+def view(d,user,section,start,end,term='',version=None):
     check(day(start)<=day(end),'بازه نامعتبر')
     allrows=docs(d,end);b=Book(allrows,end);q=key(term)
     def match(row):return not q or q in key(' '.join(map(str,row)))
@@ -60,8 +79,25 @@ def view(d,user,section,start,end,term=''):
     def who(p):return b.people.get(p,p)
     def account(i):return b.accounts.get(i,{}).get('name','—')
     tables=[];cards=[];chart=[];alerts=[]
+    history=formula.versions(d)
+    active=history[-1] if version is None else next((v for v in history if v[0]==version),None)
+    check(active,'نسخه فرمول پیدا نشد')
+    rules=formula.rules(d,active[0])
+    def calculated(a):
+        try:a[6]=formula.evaluate(rules['net'],dict(zip(formula.NAMES,a)))
+        except ValueError:a[6]=None;alerts.append('نتیجه فرمول ناقص یا نامعین است')
+        return a
+    debt,claim,pay,recv,future=exposure(b)
+    balances=[['کل بدهی',debt+pay],['کل مطالبات',claim+recv]]
+    if section=='purchases':
+        tables=[table('شماره|تاریخ|فروشنده|وضعیت|تعهد|مانده|شناسه',[[x['seq'],x['date'],x['party'],x['formal'],b.dues.get(x['id'],{}).get('total'),b.dues.get(x['id'],{}).get('left'),x['id']] for x in reversed(allrows) if x['kind'] in ['buy','price'] and span(x['date'])])]
+        cards=[['تعداد خرید',len(tables[0]['rows'])]]
     if section in ['home','report','projects']:
         rows=[project(b,i) for i,a in b.projects.items() if span(a['date'])]
+        for r in rows:
+            try:r[8]=formula.evaluate(rules['project'],formula.project_values(r))
+            except ValueError:r[8]=None;alerts.append('سود پروژه نامعین است')
+            r[9]=ratio(r[8],r[4])
         t=table('تاریخ|کد|مشتری|گروه|خالص|FIFO|مستقیم|کمیسیون|سود|حاشیه|تسویه|مانده|وضعیت|شناسه',rows)
         rows=t['rows']
         if section=='projects':
@@ -74,8 +110,14 @@ def view(d,user,section,start,end,term=''):
                 return Book(docs(d,s),s)
             dt=day(start)-timedelta(days=1);prev=snap(dt);older=snap(dt-timedelta(days=(day(end)-dt).days))
             now,p=metrics(b);before,p0=metrics(prev);old,p1=metrics(older)
-            a=diff(now,before);z=diff(before,old)
+            a=calculated(diff(now,before));z=calculated(diff(before,old))
             cards=[['فروش خالص',a[0]],['سود خالص',a[6]],['حاشیه',ratio(a[6],a[0])],['تغییر نقد',sum(b.bal.values())-sum(prev.bal.values())]]
+            if section=='report':
+                for name,expr in rules.items():
+                    if name.startswith('custom:'):
+                        try:v=formula.evaluate(expr,dict(zip(formula.NAMES,a)))
+                        except ValueError:v=None;alerts.append('شاخص تکمیلی ناقص است')
+                        cards.append([name[7:],v])
             if p or p0 or p1:alerts.append('بهای موقت، ناقص یا تحویل باز وجود دارد')
             if not older.docs or not prev.docs or not b.extra:alerts.append('مقایسه یا هزینه‌های تکمیلی پوشش کامل ندارند؛ اعداد فقط ثبت‌های موجودند')
             if section=='report':
@@ -92,6 +134,19 @@ def view(d,user,section,start,end,term=''):
             s=sum(r[4] for r in rr);p=None if any(r[8]==None for r in rr) else sum(r[8] for r in rr)
             chart.append([m,len(rr),s,None if p==None else s-p,p,ratio(p,s)])
         tables.append(table('ماه پروژه|تعداد|فروش|بها و هزینه|سود|حاشیه',chart) if not q else dict(head=['ماه','تعداد','فروش','هزینه','سود','حاشیه'],rows=chart))
+        if section in ('home','report'):
+            chart=[];first=day(start)
+            while first<=day(end):
+                last=first
+                while last<day(end) and jal(last+timedelta(days=1))[:7]==jal(first)[:7]:last+=timedelta(days=1)
+                part=calculated(diff(metrics(snap(last))[0],metrics(snap(first-timedelta(days=1)))[0]))
+                chart.append([jal(first)[:7],sum(jal(first)<=r[0]<=jal(last) for r in rows),part[0],None if part[6] is None else part[0]-part[6],part[6],ratio(part[6],part[0])])
+                first=last+timedelta(days=1)
+            if section=='report':tables[-1]=dict(head=['ماه','پروژه','فروش','هزینه','سود','حاشیه'],rows=chart)
+            else:
+                inv=situation(b)[1:3]
+                cards=[['کل فروش',a[0]],['سود خالص',a[6]],*balances,['موجودی بانک و نقد',sum(b.bal.values())],['ارزش انبار',None if any(r[1] is None for r in inv) else sum(r[1] for r in inv)]]
+                tables=[table('آخرین پروژه‌ها|مشتری|تاریخ|فروش|سود',[[r[1],r[2],r[0],r[4],r[8]] for r in sorted(rows,key=lambda r:r[0],reverse=True)[:6]]),table('چک نزدیک سررسید|طرف|سررسید|مبلغ',sorted([[c['no'],who(c['party']),c['due'],c['amount']] for c in b.cheques.values() if c['state']=='در جریان' and (day(c['due'])-day(end)).days<=14],key=lambda r:r[2])[:8])]
     elif section=='inventory':
         rows=[];layers=[];moves=[]
         for k,item in b.items.items():
@@ -116,6 +171,20 @@ def view(d,user,section,start,end,term=''):
         tables=[table('شخص|تاریخ|نوع|کد|وضعیت|جهت|تعهد|تسویه|مانده|روز|شناسه',rows)]
         cards=[[k,sum(r[8] for r in tables[0]['rows'] if r[5]==k)] for k in ['طلب','بدهی']]
         if section=='people':
+            profiles=[]
+            for p in b.people:
+                roles=set()
+                contact=''
+                for doc in allrows:
+                    if key(doc.get('party'))==p:
+                        kind=doc['kind']
+                        if kind=='party':
+                            roles.add(doc.get('category',''));contact=doc.get('contact','')
+                        if kind in ('buy','sale','invest','fh'):roles.add({'buy':'تأمین‌کننده','sale':'مشتری','invest':'سرمایه‌گذار','fh':'FH'}[kind])
+                    for l in doc.get('expenses',[]):
+                        if key(l.get('party'))==p:roles.add(l.get('type','هزینه مستقیم'))
+                profiles.append([who(p),'، '.join(sorted(roles)),contact])
+            tables.append(table('شخص|نقش‌ها|تماس',profiles))
             tables.append(table('طرف|تاریخ|قلم|تعداد|فی|سند',[[who(a.get('party','')),a['date'],l.get('name',''),l.get('qty'),l.get('price'),a['id']] for a in allrows for l in a.get('lines',[]) if span(a['date'])]))
     if section in ['cash','people']:
         if section=='cash':tables.append(table('حساب|مالک|بانک|نوع|مانده|شناسه',[[a['name'],a['owner'],a.get('bank',''),a.get('category',''),b.bal[k],k] for k,a in b.accounts.items()]))
@@ -144,4 +213,20 @@ def view(d,user,section,start,end,term=''):
     if section=='settings':
         manager(d,user)
         tables=[table('زمان|نسخه|وضعیت',[[a['stamp'],a['id'],'محلی • مقصد تنظیم نشده'] for a in d.execute('select * from snapshots order by stamp desc')]),table('زمان|عامل|اقدام|مرجع|شناسه',[[a['stamp'],a['actor'],a['action'],a['ref'],a['id']] for a in d.execute('select * from workflow order by seq desc')])]
-    return dict(cards=cards,tables=tables,chart=chart,alerts=alerts)
+    if section in ('fh','projects','people'):
+        related=[]
+        for fh,i,v,offset in b.associations:
+            a=b.dues[fh];paid=max(0,min(v,a['total']-a['left']-offset))
+            related.append([who(a['party']),b.projects[i]['code'],b.docs[fh].get('code',''),v,paid,v-paid])
+        if related:tables.append(table('طرف|پروژه|پرونده|ارتباط اطلاعاتی|وصول مرتبط|مانده مرتبط',related))
+    if section=='cash':
+        official=sum(b.bal[i] for i,c in b.accounts.items() if c.get('category')=='رسمی شرکت')
+        cards=[['حساب‌های رسمی',official],['سایر حساب‌ها',sum(b.bal.values())-official],*balances,['بدهی باز',debt],['چک پرداختنی',pay],['طلب باز',claim],['چک دریافتنی',recv],['سود آینده بر اصل فعلی',future]]
+    if section=='people':
+        rows=[ [who(p),*exposure(b,p)] for p in b.people if not q or q in key(who(p))]
+        tables.insert(0,dict(head=['شخص','بدهی باز','طلب باز','چک پرداختنی','چک دریافتنی','سود آتی'],rows=rows))
+        cards=[['بدهی',sum(r[1]+r[3] for r in rows)],['طلب',sum(r[2]+r[4] for r in rows)]]
+    if section=='inventory':
+        goods=tables[0]['rows']
+        cards=[['تعداد کالا',len(goods)],['ارزش موجودی',None if any(r[-2] is None for r in goods) else sum(r[-2] for r in goods)],['دارای موجودی',sum(D(r[4])>0 for r in goods)]]
+    return dict(cards=cards,tables=tables,chart=chart,alerts=list(dict.fromkeys(alerts)),version=active[0],margin=ratio(a[6],a[0]) if section=='home' else '')

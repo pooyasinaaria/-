@@ -78,11 +78,28 @@ class Book:
         self.asof=asof;self.docs={};self.people={};self.items={};self.accounts={};self.bal=defaultdict(int)
         self.lots={};self.issues={};self.projects={};self.dues={};self.flows={};self.links=[]
         self.cheques={};self.contracts={};self.costs=[];self.extra={};self.adjust=[];self.summaries={}
-        self.taxes=[];self.seen=set();self.cases={};self.lineinfo={};self.codes=set()
+        self.taxes=[];self.seen=set();self.cases={};self.associations=[];self.lineinfo={};self.codes=set()
         for e in docs:
             if e['kind'] in ['party','sku','account'] and e['date']<=asof:self.apply(e)
-        for e in sorted(docs,key=lambda a:(a['date'],a['seq'])):
-            if e['kind'] not in ['party','sku','account'] and e['date']<=asof:self.apply(e)
+        timeline=[]
+        for e in docs:
+            if e['kind'] in ['party','sku','account'] or e['date']>asof:continue
+            timeline.append((e['date'],e['seq'],0,e))
+            if e['kind'] not in ('buy','sale','price','fh','out','resolve'):continue
+            payments=e.get('cash') or []
+            for j,r in enumerate(payments if isinstance(payments,list) else [payments]):
+                dt=clean(r.get('paidOn','')) or e['date']
+                day(dt)
+                check(dt>=e['date'],'برای پیش‌پرداخت قدیمی، وجه ثبت‌شده را تخصیص دهید')
+                if dt>e['date'] and dt<=asof:timeline.append((dt,e['seq'],j+1,(e,r,j)))
+        for dt,seq,part,entry in sorted(timeline):
+            if not part:self.apply(entry);continue
+            e,r,j=entry
+            self.dt=dt
+            i=e['id'];source=i+'/'+str(j) if isinstance(e['cash'],list) else i
+            sign=-1 if e['kind'] in ('buy','price') else 1
+            p=key(e.get('party')) or self.dues[i]['party']
+            self.cash(r,p,sign,i if i in self.dues else None,source)
         for c in self.contracts.values():self.accrue(c,asof)
     def once(self,*v):
         check(v not in self.seen,'شناسه یا سند تکراری است')
@@ -133,7 +150,12 @@ class Book:
             if method!='افتتاحیه':self.bal[acc]+=sign*v
         self.allocate(f,targets or [])
     def cash(self,x,p,sign,target,ref):
-        if not x or not x.get('amount'):return
+        if isinstance(x,list):
+            for j,r in enumerate(x):
+                check(r.get('amount') and r.get('method')!='ضمانت','مبلغ و روش پرداخت را کامل کنید')
+                self.cash(r,p,sign,target,ref+'/'+str(j))
+            return
+        if not x or not x.get('amount') or (x.get('paidOn') and clean(x['paidOn'])!=self.dt):return
         v=amt(x['amount']);n=min(v,self.dues[target]['left']) if target else 0
         self.flow(ref+'/cash',x,p,sign,ref,[dict(target=target,amount=n)] if n else [])
     def undo_flow(self,i):
@@ -243,7 +265,8 @@ class Book:
         gross=project['net']+project['tax']
         self.taxes.append((self.dt,'فروش',project['tax'],self.i))
         if not p:
-            check(opt(x.get('cash',{}).get('amount'))==gross and x['cash']['method'] in ['نقد','بانک','کارت'],'فروش بدون نام باید کامل تسویه شود')
+            payments=x.get('cash',[]);payments=payments if isinstance(payments,list) else [payments]
+            check(sum(amt(r['amount']) for r in payments)==gross and all(r['method'] in ['نقد','بانک','کارت'] and (not r.get('paidOn') or clean(r['paidOn'])==self.dt) for r in payments),'فروش بدون نام باید کامل تسویه شود')
             p='@'+self.i
         self.due(self.i,p,1,gross,'فروش',self.i,self.dt)
         self.cash(x.get('cash'),p,1,self.i,self.i)
@@ -286,6 +309,9 @@ class Book:
         if self.t=='invest':
             check(day(x['end'])>day(self.dt),'تاریخ پایان لازم است')
             self.contracts[i]=dict(id=i,party=p,principal=0,rate=number(x['rate'],5,True),end=x['end'],last=self.dt,raw=D(0),paid=0,profit=0,start=self.dt,plan=x.get('plan',''))
+        if x.get('defer') and self.t=='invest':
+            self.contracts[i]['agreed']=v
+            return
         c=self.contracts[i];self.accrue(c,self.dt)
         action=x.get('action','اصل ورودی') if self.t!='invest' else 'اصل ورودی'
         sign=1 if action=='اصل ورودی' else -1
@@ -342,9 +368,25 @@ class Book:
                 self.flow(i+'/fund',dict(account=x['account'],amount=v),p,-1,i);self.flows[i+'/fund']['left']=0
             else:check(a=='خدمت','ماهیت پرونده نامعتبر')
             self.due(i,p,1,v,'FH',i,dt);self.cash(x.get('cash'),p,1,i,i)
+        elif t=='associate':
+            fh=x['ref'];project=x['project'];v=amt(x['amount'])
+            check(fh in self.dues and self.dues[fh]['kind']=='FH' and project in self.projects,'پرونده یا پروژه نامعتبر است')
+            check(self.dues[fh]['party']==self.projects[project]['party'],'طرف حساب یکسان نیست')
+            offset=sum(z[2] for z in self.associations if z[0]==fh)
+            check(offset+v<=self.dues[fh]['total'],'مبلغ بیش از مانده قابل اتصال است')
+            self.associations.append((fh,project,v,offset))
         elif t=='money':
             check(x['action'] in ['دریافت','پرداخت'] and x.get('method')!='افتتاحیه','نوع وجه معتبر نیست')
-            self.flow(i,x,p,1 if x['action']=='دریافت' else -1,x.get('ref',''),x.get('alloc'))
+            payments=x.get('payments',[])
+            targets=[dict(z,amount=amt(z['amount'])) for z in x.get('alloc',[])]
+            for j,r in enumerate([x]+payments):
+                left=amt(r['amount']);pieces=[]
+                while targets and left:
+                    n=min(left,targets[0]['amount']);left-=n;targets[0]['amount']-=n
+                    pieces.append(dict(target=targets[0]['target'],amount=n))
+                    if not targets[0]['amount']:targets.pop(0)
+                self.flow(i if not j else i+'/'+str(j),r,p,1 if x['action']=='دریافت' else -1,x.get('ref',''),pieces)
+            check(not targets,'تخصیص بیشتر از کل وجه است')
         elif t=='allocate':
             f=self.flows[x['ref']];check(f['valid'],'وجه نامعتبر')
             self.allocate(f,x['alloc'])
@@ -352,6 +394,9 @@ class Book:
             v=amt(x['amount']);a=x['account'];b=x['to']
             check(a!=b and all(k in self.accounts and self.accounts[k]['date']<=dt for k in [a,b]),'دو حساب متفاوت لازم است')
             self.bal[a]-=v;self.bal[b]+=v
+            for sign,account in [(-1,a),(1,b)]:
+                link=i+str(sign)
+                self.flows[link]=dict(id=link,party='',sign=sign,total=v,left=0,account=account,method='انتقال',date=dt,ref=i,valid=True)
         elif t=='cheque':
             self.cheque(x)
             if x['action'] in ['برگشت','ابطال']:
